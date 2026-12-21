@@ -1,7 +1,9 @@
 //! Read-only operating-system integration for local network metadata.
 use get_if_addrs::get_if_addrs;
 use netvision_core::{DeviceObservation, IpAddress, NetworkInterface};
-use netvision_wifi::{band_from_frequency_mhz, WifiObservation, WifiBand};
+use netvision_wifi::{WifiBand, WifiObservation};
+#[cfg(target_os = "linux")]
+use netvision_wifi::band_from_frequency_mhz;
 use std::{collections::BTreeMap, process::Command, time::{SystemTime, UNIX_EPOCH}};
 
 /// Provides local network-interface metadata.
