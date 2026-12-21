@@ -79,7 +79,8 @@ impl DiscoveryEngine {
     pub fn discover(&self, _scope: &AuthorizedScope) -> DiscoveryReport {
         DiscoveryReport {
             devices: Vec::new(),
-            source_note: "No discovery backend is enabled; no network packets were sent.".to_owned(),
+            source_note: "No discovery backend is enabled; no network packets were sent."
+                .to_owned(),
         }
     }
 }
@@ -103,18 +104,19 @@ mod tests {
 
     #[test]
     fn rejects_oversized_scope() {
-        assert!(AuthorizedScope::new(
-            Ipv4Addr::new(10, 0, 0, 0),
-            Ipv4Addr::new(10, 0, 255, 255)
-        ).is_none());
+        assert!(
+            AuthorizedScope::new(Ipv4Addr::new(10, 0, 0, 0), Ipv4Addr::new(10, 0, 255, 255))
+                .is_none()
+        );
     }
 
     #[test]
     fn reports_that_no_discovery_was_performed() {
         let scope = AuthorizedScope::new(
             Ipv4Addr::new(192, 168, 1, 1),
-            Ipv4Addr::new(192, 168, 1, 10)
-        ).unwrap();
+            Ipv4Addr::new(192, 168, 1, 10),
+        )
+        .unwrap();
         let report = DiscoveryEngine::new().discover(&scope);
         assert!(report.devices.is_empty());
         assert!(report.source_note.contains("no network packets"));
