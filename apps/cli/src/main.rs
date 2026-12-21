@@ -105,13 +105,13 @@ fn show_wifi() -> ExitCode {
 }
 
 fn show_history() -> ExitCode {
-    match open_store().and_then(|store| store.list().map_err(|error| error.to_string())) {
-        Ok(observations) => {
-            println!("Local observation history ({} records)", observations.len());
-            for item in observations {
-                println!("{}  {}  {}",
-                    item.observed_at_unix, item.address.as_str(),
-                    item.mac_address.as_deref().unwrap_or("MAC unavailable"));
+    match open_store().and_then(|store| store.summary().map_err(|error| error.to_string())) {
+        Ok(summaries) => {
+            println!("Device history ({} unique IP addresses)", summaries.len());
+            for item in summaries {
+                println!("{}  first: {}  last: {}  observations: {}  MAC: {}",
+                    item.address.as_str(), item.first_seen_unix, item.last_seen_unix,
+                    item.observation_count, item.last_mac_address.as_deref().unwrap_or("not recorded"));
             }
             ExitCode::SUCCESS
         }
