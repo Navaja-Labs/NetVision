@@ -94,14 +94,23 @@ fn neighbor_command() -> Result<std::process::Output, PlatformError> {
     Command::new("ip").args(["neigh", "show"]).output()
         .map_err(|error| PlatformError::OperationFailed(format!("Could not run ip neigh: {error}")))
 }
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 fn neighbor_command() -> Result<std::process::Output, PlatformError> {
-    let mut command = Command::new("arp");
-    #[cfg(target_os = "macos")]
-    command.arg("-an");
-    #[cfg(target_os = "windows")]
-    command.arg("-a");
-    command.output().map_err(|error| PlatformError::OperationFailed(format!("Could not read ARP cache: {error}")))
+    let mut output = Command::new("arp").arg("-an").output().map_err(operation_error)?;
+    if !output.status.success() { return Err(PlatformError::OperationFailed("arp cache query failed".into())); }
+    if let Ok(ndp) = Command::new("ndp").arg("-an").output() {
+        if ndp.status.success() { output.stdout.extend_from_slice(&ndp.stdout); }
+    }
+    Ok(output)
+}
+#[cfg(target_os = "windows")]
+fn neighbor_command() -> Result<std::process::Output, PlatformError> {
+    let mut output = Command::new("arp").arg("-a").output().map_err(operation_error)?;
+    if !output.status.success() { return Err(PlatformError::OperationFailed("arp cache query failed".into())); }
+    if let Ok(neighbors) = Command::new("netsh").args(["interface", "ipv6", "show", "neighbors"]).output() {
+        if neighbors.status.success() { output.stdout.extend_from_slice(&neighbors.stdout); }
+    }
+    Ok(output)
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn neighbor_command() -> Result<std::process::Output, PlatformError> { Err(PlatformError::Unsupported) }
@@ -118,13 +127,20 @@ fn parse_neighbor_line(line: &str) -> Option<(&str, Option<String>)> {
 }
 #[cfg(target_os = "macos")]
 fn parse_neighbor_line(line: &str) -> Option<(&str, Option<String>)> {
-    let start = line.find('(')? + 1;
-    let end = line[start..].find(')')? + start;
-    let ip = &line[start..end];
+    if let Some(start) = line.find('(') {
+        let ip_start = start + 1;
+        let end = line[ip_start..].find(')')? + ip_start;
+        let ip = &line[ip_start..end];
+        ip.parse::<std::net::IpAddr>().ok()?;
+        let fields = line[end + 1..].split_whitespace().collect::<Vec<_>>();
+        let mac = fields.windows(2).find(|pair| pair[0] == "at" && pair[1] != "(incomplete)")
+            .map(|pair| pair[1].to_owned());
+        return Some((ip, mac));
+    }
+    let mut fields = line.split_whitespace();
+    let ip = fields.next()?;
     ip.parse::<std::net::IpAddr>().ok()?;
-    let fields = line[end + 1..].split_whitespace().collect::<Vec<_>>();
-    let mac = fields.windows(2).find(|pair| pair[0] == "at" && pair[1] != "(incomplete)")
-        .map(|pair| pair[1].to_owned());
+    let mac = fields.next().filter(|value| value.contains(':') && value.len() == 17).map(str::to_owned);
     Some((ip, mac))
 }
 #[cfg(target_os = "windows")]
@@ -132,7 +148,8 @@ fn parse_neighbor_line(line: &str) -> Option<(&str, Option<String>)> {
     let mut fields = line.split_whitespace();
     let ip = fields.next()?;
     ip.parse::<std::net::IpAddr>().ok()?;
-    let mac = fields.next().filter(|value| value.len() == 17 && value.contains('-')).map(str::to_owned);
+    let mac = fields.next().filter(|value| value.len() == 17 && (value.contains('-') || value.contains(':')))
+        .map(str::to_owned);
     Some((ip, mac))
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
