@@ -10,7 +10,7 @@ pub const MAX_SCOPE_ADDRESSES: u32 = 4_096;
 /// Explicit inclusive IPv4 target range.
 ///
 /// Fields are private so callers cannot bypass the range-order and size checks
-/// performed by AuthorizedScope::new.
+/// performed by `AuthorizedScope::new`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorizedScope {
     start: Ipv4Addr,
