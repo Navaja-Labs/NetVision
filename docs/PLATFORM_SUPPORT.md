@@ -1,23 +1,27 @@
 # Platform support / Compatibilidad de plataformas
+
 ## Español
-La compatibilidad depende del sistema operativo, adaptador, controlador, API y permisos.
-| Plataforma | Inventario local de interfaces | Estado |
-| --- | --- | --- |
-| Linux (CachyOS y otras distribuciones) | Sí, getifaddrs | Implementado; pendiente validación local |
-| Windows 10/11 | Sí, getifaddrs | Implementado; pendiente validación local |
-| macOS | Sí, getifaddrs | Implementado; pendiente validación local |
-| Android | Adaptador específico futuro | No implementado |
-| PS4 | Presencia/estado en LAN autorizada | No implementado |
-El proveedor obtiene nombres y direcciones IPv4/IPv6 que reporta el sistema. La API portable no expone consistentemente el estado administrativo/del enlace, así que se representa como desconocido. La disponibilidad depende del sistema y permisos.
-El inventario local no escanea otros equipos ni envía sondas. Los errores se devuelven; nunca se inventan datos. PS4: solo métodos documentados y autorizados; nunca eludir autenticación o emparejamiento.
+La compatibilidad depende del sistema operativo, adaptador, controlador, herramientas instaladas y permisos.
+
+| Plataforma | Interfaces | Vecinos pasivos | Wi-Fi activo | Escritorio |
+| --- | --- | --- | --- | --- |
+| Linux | Sí | ip neigh | iw | eframe |
+| Windows 10/11 | Sí | arp -a | netsh wlan | eframe |
+| macOS | Sí | arp -an | Utilidad Airport del sistema (puede variar) | eframe |
+| Android | Futuro adaptador | No implementado | No implementado | No implementado |
+| PS4 | No aplica | No implementado | No implementado | No implementado |
+
+Los vecinos proceden exclusivamente de la caché local del sistema. Puede estar vacía o incompleta si el sistema todavía no ha aprendido direcciones. No se ejecuta descubrimiento activo. El proveedor Wi-Fi informa únicamente campos que el sistema expone; frecuencia, seguridad o señal pueden no estar disponibles.
+
 ## English
-Support depends on OS, adapter, driver, API, and permissions.
-| Platform | Local interface inventory | Status |
-| --- | --- | --- |
-| Linux (CachyOS and other distributions) | Yes, getifaddrs | Implemented; local validation pending |
-| Windows 10/11 | Yes, getifaddrs | Implemented; local validation pending |
-| macOS | Yes, getifaddrs | Implemented; local validation pending |
-| Android | Future platform-specific adapter | Not implemented |
-| PS4 | Presence/status on authorized LAN | Not implemented |
-The provider retrieves interface names and IPv4/IPv6 addresses reported by the OS. The portable API does not consistently expose administrative/link state, so it is represented as unknown. Availability depends on OS and permissions.
-Local inventory does not scan other devices or send probes. Errors are returned, never fabricated. PS4 support is limited to documented and authorized methods; authentication and pairing are never bypassed.
+Support depends on OS, adapter, driver, installed utilities, and permissions.
+
+| Platform | Interfaces | Passive neighbors | Active Wi-Fi | Desktop |
+| --- | --- | --- | --- | --- |
+| Linux | Yes | ip neigh | iw | eframe |
+| Windows 10/11 | Yes | arp -a | netsh wlan | eframe |
+| macOS | Yes | arp -an | System Airport utility (availability may vary) | eframe |
+| Android | Future adapter | Not implemented | Not implemented | Not implemented |
+| PS4 | N/A | Not implemented | Not implemented | Not implemented |
+
+Neighbor entries come exclusively from the local OS cache. The table may be empty or incomplete until the OS learns addresses. No active discovery is performed. Wi-Fi reports only fields exposed by the OS; frequency, security, or signal may be unavailable.
