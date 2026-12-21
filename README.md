@@ -3,12 +3,12 @@
 [Español](#español) | [English](#english)
 
 ## Español
-NetVision es una herramienta multiplataforma de visibilidad e inventario de redes locales, desarrollada en Rust. Está pensada para redes propias o cuyo acceso esté autorizado.
+NetVision es una herramienta de visibilidad e inventario para Windows y Linux de redes locales, desarrollada en Rust. Está pensada para redes propias o cuyo acceso esté autorizado.
 
 **Estado: desarrollo temprano con funciones locales operativas.** Incluye inventario de interfaces, lectura pasiva de la caché ARP/vecinos del sistema, metadatos de la conexión Wi-Fi activa, historial SQLite local, pistas OUI conservadoras, exportación CSV/JSON y un primer panel gráfico.
 
 ### Funciones
-- **Interfaces:** nombres, direcciones IPv4/IPv6, MAC, tipo de conexión (Ethernet/Wi-Fi), estado y velocidad de enlace negociada cuando Linux la informa.
+- **Interfaces:** nombres, direcciones IPv4/IPv6, MAC, tipo de conexión (Ethernet/Wi-Fi), estado y velocidad de enlace negociada cuando el sistema operativo la informa.
 - **Dispositivos:** lectura de la tabla de vecinos existente del sistema operativo. No hace ping, no sondea equipos ni inicia escaneos.
 - **Wi-Fi:** metadatos de la conexión actual mediante comandos nativos de solo lectura. Los campos no proporcionados quedan como no disponibles.
 - **Historial:** observaciones locales guardadas en SQLite en ~/.netvision/history.sqlite3 (Windows: perfil del usuario).
@@ -43,7 +43,7 @@ Consulta los documentos de alcance, seguridad, privacidad, arquitectura, soporte
 Licencia: GNU GPL-3.0-only.
 
 ## English
-NetVision is a cross-platform local network visibility and inventory tool written in Rust. It is intended for networks the user owns or is authorized to access.
+NetVision is a Windows and Linux local network visibility and inventory tool written in Rust. It is intended for networks the user owns or is authorized to access.
 
 **Status: early development with operational local features.** It includes interface inventory, passive reads of the OS ARP/neighbor cache, active Wi-Fi connection metadata, local SQLite history, conservative OUI hints, CSV/JSON export, and an initial desktop dashboard.
 
@@ -69,7 +69,7 @@ cargo run -p netvision-cli -- export --format csv --output netvision-history.csv
 cargo run -p netvision-desktop
 ```
 
-On Linux, NetVision uses `ip` for interfaces and neighbors, `iw` for Wi-Fi metadata, and optional `ethtool` for Ethernet link rate. The Wi-Fi value is the transmit PHY rate, not actual internet throughput. Windows uses netsh wlan and arp -a. macOS reads local system utilities. Availability depends on OS, driver, and permissions.
+On Linux, NetVision uses `ip` for interfaces and neighbors, `iw` for Wi-Fi, and optional `ethtool` for Ethernet link rate. On Windows it queries adapters through PowerShell, Wi-Fi through `netsh wlan`, and neighbors through `arp -a`. Link rate is distinct from actual internet throughput. Availability depends on drivers and permissions.
 
 ### Security and privacy
 - Owned or explicitly authorized networks only.
@@ -83,4 +83,4 @@ See the documentation in docs/ for scope, security, privacy, architecture, platf
 License: GNU GPL-3.0-only.
 
 
-**Nota / Note:** MAC vendor hints identify only the registered manufacturer prefix. They do not reveal geographic location, device owner, or exact model. Other operating systems currently report these new link fields as unavailable until their native collectors are added.
+**Nota / Note:** MAC vendor hints identify only the registered manufacturer prefix. They do not reveal geographic location, device owner, or exact model. macOS is not a current target; Windows and Linux are the supported development targets.
