@@ -118,7 +118,7 @@ mod tests {
         )
         .unwrap();
         let report = DiscoveryEngine::new().discover(&scope);
-        assert!(report.devices.is_empty());
+        assert_eq!(report.devices, Vec::<DeviceObservation>::new());
         assert!(report.source_note.contains("no network packets"));
     }
 }
