@@ -52,9 +52,9 @@ impl SqliteObservationStore {
     ///
     /// # Errors
     ///
-    /// Returns StorageError::Backend if the database cannot be opened or initialized.
+    /// Returns `StorageError::Backend` if the database cannot be opened or initialized.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StorageError> {
-        let connection = Connection::open(path).map_err(backend_error)?;
+        let connection = Connection::open(path).map_err(|error| backend_error(&error))?;
         Self::from_connection(connection)
     }
 
@@ -62,9 +62,9 @@ impl SqliteObservationStore {
     ///
     /// # Errors
     ///
-    /// Returns StorageError::Backend if SQLite cannot initialize the database.
+    /// Returns `StorageError::Backend` if SQLite cannot initialize the database.
     pub fn in_memory() -> Result<Self, StorageError> {
-        Self::from_connection(Connection::open_in_memory().map_err(backend_error)?)
+        Self::from_connection(Connection::open_in_memory().map_err(|error| backend_error(&error))?)
     }
 
     fn from_connection(connection: Connection) -> Result<Self, StorageError> {
@@ -82,7 +82,7 @@ impl SqliteObservationStore {
             CREATE INDEX IF NOT EXISTS idx_observations_ip_time
                 ON observations(ip_address, observed_at_unix DESC, id DESC);",
             )
-            .map_err(backend_error)?;
+            .map_err(|error| backend_error(&error))?;
         Ok(Self { connection })
     }
 
@@ -90,8 +90,8 @@ impl SqliteObservationStore {
     ///
     /// # Errors
     ///
-    /// Returns InvalidTimestamp if the timestamp exceeds SQLite's signed integer range,
-    /// or Backend if insertion fails.
+    /// Returns `InvalidTimestamp` if the timestamp exceeds SQLite's signed integer range,
+    /// or `Backend` if insertion fails.
     pub fn save(&mut self, observation: &DeviceObservation) -> Result<(), StorageError> {
         let timestamp = i64::try_from(observation.observed_at_unix)
             .map_err(|_| StorageError::InvalidTimestamp)?;
@@ -106,7 +106,7 @@ impl SqliteObservationStore {
                     timestamp
                 ],
             )
-            .map_err(backend_error)?;
+            .map_err(|error| backend_error(&error))?;
         Ok(())
     }
 
@@ -114,7 +114,7 @@ impl SqliteObservationStore {
     ///
     /// # Errors
     ///
-    /// Returns StorageError::Backend if querying or decoding stored data fails.
+    /// Returns `StorageError::Backend` if querying or decoding stored data fails.
     pub fn summary(&self) -> Result<Vec<DeviceHistorySummary>, StorageError> {
         let mut statement = self
             .connection
@@ -127,7 +127,7 @@ impl SqliteObservationStore {
              GROUP BY ip_address
              ORDER BY MAX(observed_at_unix) DESC",
             )
-            .map_err(backend_error)?;
+            .map_err(|error| backend_error(&error))?;
         let rows = statement
             .query_map([], |row| {
                 Ok((
@@ -138,11 +138,11 @@ impl SqliteObservationStore {
                     row.get::<_, Option<String>>(4)?,
                 ))
             })
-            .map_err(backend_error)?;
+            .map_err(|error| backend_error(&error))?;
         let mut summaries = Vec::new();
         for row in rows {
             let (ip, first_seen, last_seen, count, last_mac_address) =
-                row.map_err(backend_error)?;
+                row.map_err(|error| backend_error(&error))?;
             summaries.push(DeviceHistorySummary {
                 address: IpAddress::parse(ip)
                     .map_err(|error| StorageError::Backend(error.to_string()))?,
@@ -162,7 +162,7 @@ impl SqliteObservationStore {
     ///
     /// # Errors
     ///
-    /// Returns StorageError::Backend if querying or decoding stored data fails.
+    /// Returns `StorageError::Backend` if querying or decoding stored data fails.
     pub fn list(&self) -> Result<Vec<DeviceObservation>, StorageError> {
         let mut statement = self
             .connection
@@ -170,7 +170,7 @@ impl SqliteObservationStore {
                 "SELECT ip_address, mac_address, hostname, observed_at_unix
              FROM observations ORDER BY observed_at_unix ASC, id ASC",
             )
-            .map_err(backend_error)?;
+            .map_err(|error| backend_error(&error))?;
         let rows = statement
             .query_map([], |row| {
                 Ok((
@@ -180,11 +180,11 @@ impl SqliteObservationStore {
                     row.get::<_, i64>(3)?,
                 ))
             })
-            .map_err(backend_error)?;
+            .map_err(|error| backend_error(&error))?;
 
         let mut observations = Vec::new();
         for row in rows {
-            let (ip, mac_address, hostname, timestamp) = row.map_err(backend_error)?;
+            let (ip, mac_address, hostname, timestamp) = row.map_err(|error| backend_error(&error))?;
             let address =
                 IpAddress::parse(ip).map_err(|error| StorageError::Backend(error.to_string()))?;
             let observed_at_unix = u64::try_from(timestamp)
@@ -200,7 +200,7 @@ impl SqliteObservationStore {
     }
 }
 
-fn backend_error(error: rusqlite::Error) -> StorageError {
+fn backend_error(error: &rusqlite::Error) -> StorageError {
     StorageError::Backend(error.to_string())
 }
 
