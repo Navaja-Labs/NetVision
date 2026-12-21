@@ -38,7 +38,9 @@ impl std::fmt::Display for StorageError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Backend(message) => formatter.write_str(message),
-            Self::InvalidTimestamp => formatter.write_str("observation timestamp exceeds SQLite's supported range"),
+            Self::InvalidTimestamp => {
+                formatter.write_str("observation timestamp exceeds SQLite's supported range")
+            }
         }
     }
 }
