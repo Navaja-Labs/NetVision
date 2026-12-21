@@ -1,56 +1,225 @@
 //! Read-only operating-system integration for local network metadata.
 use get_if_addrs::get_if_addrs;
-use netvision_core::{IpAddress, NetworkInterface};
-use std::collections::BTreeMap;
+use netvision_core::{DeviceObservation, IpAddress, NetworkInterface};
+use netvision_wifi::{band_from_frequency_mhz, WifiObservation, WifiBand};
+use std::{collections::BTreeMap, process::Command, time::{SystemTime, UNIX_EPOCH}};
 
 /// Provides local network-interface metadata.
 pub trait InterfaceProvider {
     /// Returns interfaces visible to the current process.
     ///
     /// # Errors
-    ///
-    /// Returns PlatformError if the operating system cannot enumerate interfaces.
+    /// Returns an error if the operating system cannot enumerate interfaces.
     fn list_interfaces(&self) -> Result<Vec<NetworkInterface>, PlatformError>;
 }
 
-/// Native interface provider for supported desktop operating systems.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct SystemInterfaceProvider;
-
-impl SystemInterfaceProvider {
-    /// Creates the native provider without performing system calls.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
+/// Reads entries already present in the local OS neighbor cache. It never probes hosts.
+pub trait NeighborProvider {
+    /// Returns cached IPv4/IPv6 neighbor observations.
+    ///
+    /// # Errors
+    /// Returns an error if the local neighbor table cannot be read.
+    fn list_neighbors(&self) -> Result<Vec<DeviceObservation>, PlatformError>;
 }
 
+/// Reads metadata for the currently connected Wi-Fi network.
+pub trait WifiProvider {
+    /// Returns the active connection, or None when disconnected/unavailable.
+    ///
+    /// # Errors
+    /// Returns an error if the platform command fails.
+    fn current_connection(&self) -> Result<Option<WifiObservation>, PlatformError>;
+}
+
+/// Native provider for local interface metadata.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemInterfaceProvider;
+impl SystemInterfaceProvider {
+    /// Creates the provider without performing system calls.
+    #[must_use]
+    pub const fn new() -> Self { Self }
+}
 impl InterfaceProvider for SystemInterfaceProvider {
     fn list_interfaces(&self) -> Result<Vec<NetworkInterface>, PlatformError> {
-        let system_interfaces = get_if_addrs()
-            .map_err(|error| PlatformError::OperationFailed(error.to_string()))?;
+        let system_interfaces = get_if_addrs().map_err(operation_error)?;
         let mut interfaces: BTreeMap<String, NetworkInterface> = BTreeMap::new();
-
         for interface in system_interfaces {
-            let address = match interface.addr {
+            let address_text = match interface.addr {
                 get_if_addrs::IfAddr::V4(addr) => addr.ip.to_string(),
                 get_if_addrs::IfAddr::V6(addr) => addr.ip.to_string(),
             };
-            let parsed = IpAddress::parse(address)
-                .map_err(|error| PlatformError::OperationFailed(error.to_string()))?;
+            let address = IpAddress::parse(address_text).map_err(operation_error)?;
             let entry = interfaces.entry(interface.name.clone()).or_insert_with(|| NetworkInterface {
-                name: interface.name,
-                addresses: Vec::new(),
-                // This portable API reports addresses, not administrative/link state.
-                is_up: None,
+                name: interface.name, addresses: Vec::new(), is_up: None,
             });
-            if !entry.addresses.contains(&parsed) {
-                entry.addresses.push(parsed);
-            }
+            if !entry.addresses.contains(&address) { entry.addresses.push(address); }
         }
-
         Ok(interfaces.into_values().collect())
     }
+}
+
+/// Native provider for the operating system's passive neighbor cache.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemNeighborProvider;
+impl SystemNeighborProvider {
+    /// Creates the provider without reading the cache.
+    #[must_use]
+    pub const fn new() -> Self { Self }
+}
+impl NeighborProvider for SystemNeighborProvider {
+    fn list_neighbors(&self) -> Result<Vec<DeviceObservation>, PlatformError> {
+        let output = neighbor_command()?;
+        if !output.status.success() {
+            return Err(PlatformError::OperationFailed("The OS neighbor-cache command failed".into()));
+        }
+        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)
+            .map_err(operation_error)?.as_secs();
+        let mut observations = Vec::new();
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            if let Some((ip, mac)) = parse_neighbor_line(line) {
+                let address = IpAddress::parse(ip).map_err(operation_error)?;
+                if observations.iter().any(|item: &DeviceObservation| item.address == address) { continue; }
+                observations.push(DeviceObservation { address, mac_address: mac, hostname: None, observed_at_unix: timestamp });
+            }
+        }
+        observations.sort_by(|left, right| left.address.as_str().cmp(right.address.as_str()));
+        Ok(observations)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn neighbor_command() -> Result<std::process::Output, PlatformError> {
+    Command::new("ip").args(["neigh", "show"]).output()
+        .map_err(|error| PlatformError::OperationFailed(format!("Could not run ip neigh: {error}")))
+}
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn neighbor_command() -> Result<std::process::Output, PlatformError> {
+    let mut command = Command::new("arp");
+    #[cfg(target_os = "macos")]
+    command.arg("-an");
+    #[cfg(target_os = "windows")]
+    command.arg("-a");
+    command.output().map_err(|error| PlatformError::OperationFailed(format!("Could not read ARP cache: {error}")))
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn neighbor_command() -> Result<std::process::Output, PlatformError> { Err(PlatformError::Unsupported) }
+
+#[cfg(target_os = "linux")]
+fn parse_neighbor_line(line: &str) -> Option<(&str, Option<String>)> {
+    let mut parts = line.split_whitespace();
+    let ip = parts.next()?;
+    ip.parse::<std::net::IpAddr>().ok()?;
+    if line.contains("FAILED") || line.contains("INCOMPLETE") { return None; }
+    let fields = parts.collect::<Vec<_>>();
+    let mac = fields.windows(2).find(|pair| pair[0] == "lladdr").map(|pair| pair[1].to_owned());
+    Some((ip, mac))
+}
+#[cfg(target_os = "macos")]
+fn parse_neighbor_line(line: &str) -> Option<(&str, Option<String>)> {
+    let start = line.find('(')? + 1;
+    let end = line[start..].find(')')? + start;
+    let ip = &line[start..end];
+    ip.parse::<std::net::IpAddr>().ok()?;
+    let fields = line[end + 1..].split_whitespace().collect::<Vec<_>>();
+    let mac = fields.windows(2).find(|pair| pair[0] == "at" && pair[1] != "(incomplete)")
+        .map(|pair| pair[1].to_owned());
+    Some((ip, mac))
+}
+#[cfg(target_os = "windows")]
+fn parse_neighbor_line(line: &str) -> Option<(&str, Option<String>)> {
+    let mut fields = line.split_whitespace();
+    let ip = fields.next()?;
+    ip.parse::<std::net::IpAddr>().ok()?;
+    let mac = fields.next().filter(|value| value.len() == 17 && value.contains('-')).map(str::to_owned);
+    Some((ip, mac))
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn parse_neighbor_line(_line: &str) -> Option<(&str, Option<String>)> { None }
+
+/// Native read-only Wi-Fi status provider.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemWifiProvider;
+impl SystemWifiProvider {
+    /// Creates the provider without performing system calls.
+    #[must_use]
+    pub const fn new() -> Self { Self }
+}
+impl WifiProvider for SystemWifiProvider {
+    fn current_connection(&self) -> Result<Option<WifiObservation>, PlatformError> { wifi_connection() }
+}
+
+#[cfg(target_os = "linux")]
+fn wifi_connection() -> Result<Option<WifiObservation>, PlatformError> {
+    let interfaces = Command::new("iw").arg("dev").output()
+        .map_err(|error| PlatformError::OperationFailed(format!("iw is needed to read Wi-Fi status: {error}")))?;
+    if !interfaces.status.success() { return Err(PlatformError::OperationFailed("iw dev failed".into())); }
+    let interface = String::from_utf8_lossy(&interfaces.stdout).lines()
+        .find_map(|line| line.trim().strip_prefix("Interface ").map(str::to_owned));
+    let Some(interface) = interface else { return Ok(None); };
+    let link = Command::new("iw").args(["dev", interface.as_str(), "link"]).output()
+        .map_err(operation_error)?;
+    if !link.status.success() { return Ok(None); }
+    let text = String::from_utf8_lossy(&link.stdout);
+    if text.contains("Not connected.") { return Ok(None); }
+    let mut ssid = None;
+    let mut frequency = None;
+    let mut signal = None;
+    for line in text.lines().map(str::trim) {
+        if let Some(value) = line.strip_prefix("SSID:") { ssid = Some(value.trim().to_owned()); }
+        if let Some(value) = line.strip_prefix("freq:") { frequency = value.trim().parse::<u32>().ok(); }
+        if let Some(value) = line.strip_prefix("signal:") {
+            signal = value.split_whitespace().next().and_then(|item| item.parse::<i16>().ok());
+        }
+    }
+    let frequency_mhz = frequency;
+    Ok(Some(WifiObservation {
+        ssid, frequency_mhz, band: frequency_mhz.map_or(WifiBand::Unknown, band_from_frequency_mhz),
+        channel: None, signal_dbm: signal, signal_percent: None, security: None,
+        interface_name: Some(interface),
+    }))
+}
+
+#[cfg(target_os = "windows")]
+fn wifi_connection() -> Result<Option<WifiObservation>, PlatformError> {
+    let output = Command::new("netsh").args(["wlan", "show", "interfaces"]).output().map_err(operation_error)?;
+    if !output.status.success() { return Err(PlatformError::OperationFailed("netsh WLAN query failed".into())); }
+    let mut values = BTreeMap::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        if let Some((key, value)) = line.split_once(':') { values.insert(key.trim().to_ascii_lowercase(), value.trim().to_owned()); }
+    }
+    let ssid = values.get("ssid").filter(|value| !value.is_empty()).cloned();
+    if ssid.is_none() { return Ok(None); }
+    Ok(Some(WifiObservation {
+        ssid, frequency_mhz: None, band: WifiBand::Unknown,
+        channel: values.get("channel").and_then(|value| value.parse().ok()),
+        signal_dbm: None,
+        signal_percent: values.get("signal").and_then(|value| value.trim_end_matches('%').parse().ok()),
+        security: values.get("authentication").cloned(), interface_name: values.get("name").cloned(),
+    }))
+}
+#[cfg(target_os = "macos")]
+fn wifi_connection() -> Result<Option<WifiObservation>, PlatformError> {
+    let airport = "/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport";
+    let output = Command::new(airport).arg("-I").output().map_err(operation_error)?;
+    if !output.status.success() { return Ok(None); }
+    let mut values = BTreeMap::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        if let Some((key, value)) = line.trim().split_once(':') { values.insert(key.trim().to_owned(), value.trim().to_owned()); }
+    }
+    let ssid = values.get("SSID").filter(|value| !value.is_empty()).cloned();
+    if ssid.is_none() { return Ok(None); }
+    Ok(Some(WifiObservation {
+        ssid, frequency_mhz: None, band: WifiBand::Unknown,
+        channel: values.get("channel").and_then(|value| value.split(',').next()?.parse().ok()),
+        signal_dbm: values.get("agrCtlRSSI").and_then(|value| value.parse().ok()),
+        signal_percent: None, security: None, interface_name: values.get("interface").cloned(),
+    }))
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn wifi_connection() -> Result<Option<WifiObservation>, PlatformError> { Err(PlatformError::Unsupported) }
+
+fn operation_error(error: impl std::fmt::Display) -> PlatformError {
+    PlatformError::OperationFailed(error.to_string())
 }
 
 /// Errors returned by platform collectors.
@@ -60,29 +229,33 @@ pub enum PlatformError {
     Unsupported,
     /// The operating system denied access.
     PermissionDenied,
-    /// A platform API failed.
+    /// A platform API or command failed.
     OperationFailed(String),
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn native_provider_returns_valid_local_addresses() {
         let result = SystemInterfaceProvider::new().list_interfaces();
         assert!(result.is_ok(), "interface enumeration failed: {result:?}");
         for interface in result.unwrap() {
             assert!(!interface.name.is_empty());
-            for address in interface.addresses {
-                assert!(address.as_str().parse::<std::net::IpAddr>().is_ok());
-            }
+            for address in interface.addresses { assert!(address.as_str().parse::<std::net::IpAddr>().is_ok()); }
         }
     }
-
     #[test]
     fn provider_does_not_fabricate_link_state() {
         let interfaces = SystemInterfaceProvider::new().list_interfaces().unwrap();
         assert!(interfaces.iter().all(|interface| interface.is_up.is_none()));
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn parses_linux_neighbor_cache_entries() {
+        let (ip, mac) = parse_neighbor_line("192.168.1.1 dev wlan0 lladdr aa:bb:cc:dd:ee:ff REACHABLE").unwrap();
+        assert_eq!(ip, "192.168.1.1");
+        assert_eq!(mac.as_deref(), Some("aa:bb:cc:dd:ee:ff"));
+        assert!(parse_neighbor_line("192.168.1.2 dev wlan0 INCOMPLETE").is_none());
     }
 }
