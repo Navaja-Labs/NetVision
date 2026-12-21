@@ -6,8 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Operating-system integration boundaries for NetVision"
+
 [dependencies]
 netvision-core = { path = "../netvision-core" }
+netvision-wifi = { path = "../netvision-wifi" }
 get_if_addrs = "0.5.3"
+
 [lints]
 workspace = true
