@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/netvision-core", "crates/netvision-platform", "crates/netvision-scanner", "crates/netvision-wifi", "crates/netvision-identification", "crates/netvision-storage", "apps/cli"]
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-only"
+repository = "https://github.com/Navaja-Labs/NetVision"
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"

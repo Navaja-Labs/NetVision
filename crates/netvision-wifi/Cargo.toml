@@ -1,0 +1,10 @@
+[package]
+name = "netvision-wifi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Wireless network observation models for NetVision"
+[lints]
+workspace = true

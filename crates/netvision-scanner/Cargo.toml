@@ -1,0 +1,13 @@
+[package]
+name = "netvision-scanner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Authorized local-network discovery orchestration"
+[dependencies]
+netvision-core = { path = "../netvision-core" }
+netvision-platform = { path = "../netvision-platform" }
+[lints]
+workspace = true
