@@ -1,0 +1,12 @@
+[package]
+name = "netvision-identification"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Evidence-based device and vendor identification hints"
+[dependencies]
+netvision-core = { path = "../netvision-core" }
+[lints]
+workspace = true
