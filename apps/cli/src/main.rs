@@ -1,11 +1,11 @@
-//! NetVision command-line entry point.
+//! `NetVision` command-line entry point.
 use netvision_identification::vendor_from_mac;
 use netvision_platform::{
     InterfaceProvider, NeighborProvider, SystemInterfaceProvider, SystemNeighborProvider,
     SystemWifiProvider, WifiProvider,
 };
 use netvision_storage::SqliteObservationStore;
-use std::{fs, io::{self, Write}, path::PathBuf, process::{Command, ExitCode}, thread, time::{Duration, Instant}};
+use std::{fmt::Write as FmtWrite, fs, io::{self, Write}, path::PathBuf, process::{Command, ExitCode}, thread, time::{Duration, Instant}};
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -16,7 +16,10 @@ fn main() -> ExitCode {
         Some("status") if args.next().is_none() => show_status(),
         Some("monitor") if args.next().is_none() => monitor_traffic(),
         Some("history") if args.next().is_none() => show_history(),
-        Some("export") => export_history(args.collect()),
+        Some("export") => {
+            let export_args = args.collect::<Vec<_>>();
+            export_history(&export_args)
+        },
         Some("--help" | "-h") | None => {
             print_help();
             ExitCode::SUCCESS
@@ -207,6 +210,8 @@ fn show_status() -> ExitCode {
 }
 
 #[cfg(target_os = "linux")]
+/// Keeps a consistent fallible interface across supported platforms.
+#[allow(clippy::unnecessary_wraps)]
 fn read_route_and_dns() -> Result<Vec<String>, String> {
     let mut result = Vec::new();
     if let Ok(output) = Command::new("ip").args(["route", "show", "default"]).output() {
@@ -286,7 +291,7 @@ fn monitor_traffic() -> ExitCode {
         // and modern Windows Terminal/PowerShell.
         if write!(output, "\x1B[2J\x1B[H").is_err()
             || writeln!(output, "NetVision — live interface traffic").is_err()
-            || writeln!(output, "Refresh: 1 s (actual interval {:.2} s) | Ctrl+C to stop", elapsed).is_err()
+            || writeln!(output, "Refresh: 1 s (actual interval {elapsed:.2} s) | Ctrl+C to stop").is_err()
             || writeln!(output, "Rates are local interface traffic, not an internet speed test.").is_err()
             || writeln!(output).is_err()
             || writeln!(output, "{:<16} {:<43} {:<43}", "INTERFACE", "DOWNLOAD (Mbps | KB/s | MB/s)", "UPLOAD (Mbps | KB/s | MB/s)").is_err()
@@ -391,7 +396,7 @@ fn show_history() -> ExitCode {
     }
 }
 
-fn export_history(args: Vec<String>) -> ExitCode {
+fn export_history(args: &[String]) -> ExitCode {
     let mut format = None;
     let mut output = None;
     let mut index = 0;
@@ -468,13 +473,14 @@ fn database_path() -> Result<PathBuf, String> {
 fn observations_to_csv(items: &[netvision_core::DeviceObservation]) -> String {
     let mut output = String::from("observed_at_unix,ip_address,mac_address,hostname\n");
     for item in items {
-        output.push_str(&format!(
-            "{},{},{},{}\n",
+        let _ = writeln!(
+            output,
+            "{},{},{},{}",
             item.observed_at_unix,
             csv_escape(item.address.as_str()),
             csv_escape(item.mac_address.as_deref().unwrap_or("")),
             csv_escape(item.hostname.as_deref().unwrap_or(""))
-        ));
+        );
     }
     output
 }
@@ -516,11 +522,11 @@ fn json_string(value: &str) -> String {
         match character {
             '"' => result.push_str("\\\""),
             '\\' => result.push_str("\\\\"),
-            '\n' => result.push_str("\n"),
+            '\n' => result.push_str("\\n"),
             '\r' => result.push_str("\\r"),
             '\t' => result.push_str("\\t"),
             character if character.is_control() => {
-                result.push_str(&format!("\\u{:04x}", u32::from(character)))
+                let _ = write!(result, "\\u{:04x}", u32::from(character));
             }
             character => result.push(character),
         }
