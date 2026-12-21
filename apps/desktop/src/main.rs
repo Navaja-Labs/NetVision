@@ -46,7 +46,9 @@ impl NetVisionApp {
                 value.ssid.as_deref().unwrap_or("SSID unavailable"),
                 value.band,
                 value.signal_dbm.map_or_else(
-                    || value.signal_percent.map_or_else(|| "signal unavailable".into(), |v| format!("{v}%")),
+                    || value
+                        .signal_percent
+                        .map_or_else(|| "signal unavailable".into(), |v| format!("{v}%")),
                     |v| format!("{v} dBm")
                 )
             ),
@@ -54,7 +56,11 @@ impl NetVisionApp {
             Err(error) => format!("Wi-Fi unavailable: {error:?}"),
         };
         self.status = if messages.is_empty() {
-            format!("Updated · {} interfaces · {} cached neighbors", self.interfaces.len(), self.devices.len())
+            format!(
+                "Updated · {} interfaces · {} cached neighbors",
+                self.interfaces.len(),
+                self.devices.len()
+            )
         } else {
             messages.join(" | ")
         };
@@ -66,7 +72,9 @@ impl eframe::App for NetVisionApp {
         egui::TopBottomPanel::top("header").show(context, |ui| {
             ui.heading("NetVision");
             ui.label("Local network visibility · Read-only");
-            if ui.button("Refresh local data").clicked() { self.refresh(); }
+            if ui.button("Refresh local data").clicked() {
+                self.refresh();
+            }
         });
         egui::CentralPanel::default().show(context, |ui| {
             ui.heading("Wi-Fi");
@@ -79,9 +87,13 @@ impl eframe::App for NetVisionApp {
             ui.heading(format!("Interfaces ({})", self.interfaces.len()));
             for interface in &self.interfaces {
                 ui.collapsing(&interface.name, |ui| {
-                    for address in &interface.addresses { ui.label(address.as_str()); }
+                    for address in &interface.addresses {
+                        ui.label(address.as_str());
+                    }
                     let state = match interface.is_up {
-                        Some(true) => "up", Some(false) => "down", None => "unknown",
+                        Some(true) => "up",
+                        Some(false) => "down",
+                        None => "unknown",
                     };
                     ui.label(format!("Link state: {state}"));
                 });
@@ -97,8 +109,14 @@ impl eframe::App for NetVisionApp {
                 for device in &self.devices {
                     ui.label(device.address.as_str());
                     ui.label(device.mac_address.as_deref().unwrap_or("not reported"));
-                    let vendor = device.mac_address.as_deref().and_then(vendor_from_mac)
-                        .map_or_else(|| "Unknown".to_owned(), |hint| format!("{} ({}%)", hint.label, hint.confidence));
+                    let vendor = device
+                        .mac_address
+                        .as_deref()
+                        .and_then(vendor_from_mac)
+                        .map_or_else(
+                            || "Unknown".to_owned(),
+                            |hint| format!("{} ({}%)", hint.label, hint.confidence),
+                        );
                     ui.label(vendor);
                     ui.end_row();
                 }
@@ -110,11 +128,14 @@ impl eframe::App for NetVisionApp {
 }
 
 fn open_store() -> Result<SqliteObservationStore, String> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from).ok_or_else(|| "Home directory unavailable".to_owned())?;
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or_else(|| "Home directory unavailable".to_owned())?;
     let directory = home.join(".netvision");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    SqliteObservationStore::open(directory.join("history.sqlite3")).map_err(|error| error.to_string())
+    SqliteObservationStore::open(directory.join("history.sqlite3"))
+        .map_err(|error| error.to_string())
 }
 
 fn main() -> eframe::Result<()> {
