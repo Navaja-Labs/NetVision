@@ -11,67 +11,69 @@ Una etapa se marca completa únicamente cuando implementación, pruebas y docume
 
 ### Etapa 1 — Inventario local
 - [x] Enumeración de interfaces e IP IPv4/IPv6.
-- [x] CLI netvision interfaces.
+- [x] CLI para listar interfaces.
 - [ ] Gateway, máscara y rutas por plataforma.
 - [ ] Estado real de interfaz por plataforma.
 
-### Etapa 2 — LAN autorizada
-- [x] Modelo de alcance IPv4 ordenado y limitado a 4.096 direcciones.
-- [x] Pruebas de límites y pertenencia al alcance.
-- [ ] Fuente pasiva de vecinos del sistema operativo (ARP/ND).
-- [ ] Descubrimiento conservador con consentimiento y pruebas locales.
+### Etapa 2 — Visibilidad LAN pasiva
+- [x] Lectura de caché ARP/vecinos existente en Linux/macOS/Windows.
+- [x] No se envían sondas ni se recorren rangos IP.
+- [ ] Pruebas de integración en equipos reales y distintos controladores.
 
 ### Etapa 3 — Wi-Fi
-- [x] Modelo de observación Wi-Fi.
-- [x] Clasificación de banda cuando se conoce la frecuencia.
-- [ ] Recolección nativa de SSID, canal, señal y seguridad en Linux/Windows/macOS.
-- [ ] Pruebas con hardware y controladores reales.
+- [x] Modelo de observación Wi-Fi con campos opcionales.
+- [x] Lectura inicial de conexión activa en Linux/Windows/macOS.
+- [ ] Validación con hardware y controladores reales.
+- [ ] Mayor cobertura de metadatos por plataforma.
 
 ### Etapa 4 — Identificación y almacenamiento
-- [x] Pistas OUI de demostración con confianza baja y evidencia.
-- [x] Almacenamiento SQLite local de observaciones.
+- [x] Pistas OUI demostrativas con confianza baja y evidencia.
+- [x] Almacenamiento SQLite local e historial CLI.
 - [ ] Base OUI completa, versionada y mantenida.
-- [ ] Migraciones, retención configurable y exportación.
+- [ ] Retención configurable y migraciones formales.
 
-### Etapa 5 — Aplicaciones e integraciones
-- [ ] GUI de escritorio.
-- [ ] Aplicación Android con permisos y APIs oficiales.
+### Etapa 5 — Exportación y aplicaciones
+- [x] Exportación CSV/JSON del historial.
+- [x] Panel gráfico de escritorio inicial.
+- [ ] GUI con filtros, gráficos, detalles e historial integrado.
+- [ ] Aplicación Android con APIs oficiales y permisos.
 - [ ] Presencia PS4 en LAN autorizada mediante métodos documentados.
 
 ## English
-A stage is complete only when implementation, tests, and documentation are complete.
+A stage is complete only when implementation, tests, and documentation are ready.
 
 ### Stage 0 — Foundation
 - [x] Rust workspace and modular boundaries.
 - [x] Shared domain models.
 - [x] Bilingual architecture and security documentation.
-- [ ] Local validation on every target operating system.
+- [ ] Local validation on every target OS.
 
 ### Stage 1 — Local inventory
 - [x] Interface and IPv4/IPv6 enumeration.
-- [x] netvision interfaces CLI command.
-- [ ] Platform-specific gateway, netmask, and route collection.
+- [x] Interface listing CLI.
+- [ ] Platform-specific gateway, netmask, and routes.
 - [ ] Actual interface state per platform.
 
-### Stage 2 — Authorized LAN
-- [x] Ordered IPv4 scope model capped at 4,096 addresses.
-- [x] Scope boundary and membership tests.
-- [ ] Passive OS neighbor table source (ARP/ND).
-- [ ] Conservative discovery with consent and local tests.
+### Stage 2 — Passive LAN visibility
+- [x] Read existing ARP/neighbor cache on Linux/macOS/Windows.
+- [x] No probes or IP-range traversal.
+- [ ] Integration testing on real systems and drivers.
 
 ### Stage 3 — Wi-Fi
-- [x] Wi-Fi observation model.
-- [x] Band classification when frequency is known.
-- [ ] Native SSID, channel, signal, and security collection on Linux/Windows/macOS.
-- [ ] Testing with real hardware and drivers.
+- [x] Wi-Fi observation model with optional fields.
+- [x] Initial active-connection metadata on Linux/Windows/macOS.
+- [ ] Hardware and driver validation.
+- [ ] Broader per-platform metadata coverage.
 
 ### Stage 4 — Identification and storage
 - [x] Demonstration OUI hints with low confidence and evidence.
-- [x] Local SQLite observation storage.
+- [x] Local SQLite storage and CLI history.
 - [ ] Complete, versioned, maintained OUI database.
-- [ ] Migrations, configurable retention, and export.
+- [ ] Configurable retention and formal migrations.
 
-### Stage 5 — Applications and integrations
-- [ ] Desktop GUI.
+### Stage 5 — Export and applications
+- [x] CSV/JSON history export.
+- [x] Initial desktop dashboard.
+- [ ] GUI filters, charts, details, and integrated history.
 - [ ] Android app using official APIs and permissions.
 - [ ] Authorized-LAN PS4 presence through documented methods.
