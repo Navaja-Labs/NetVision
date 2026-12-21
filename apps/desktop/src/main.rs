@@ -1,6 +1,7 @@
 //! NetVision desktop dashboard.
 use eframe::egui;
 use netvision_identification::vendor_from_mac;
+use netvision_core::InterfaceConnectionType;
 use netvision_platform::{
     InterfaceProvider, NeighborProvider, SystemInterfaceProvider, SystemNeighborProvider,
     SystemWifiProvider, WifiProvider,
@@ -77,6 +78,9 @@ impl eframe::App for NetVisionApp {
             }
         });
         egui::CentralPanel::default().show(context, |ui| {
+            ui.heading("Connection details");
+            ui.label("MAC address, medium and negotiated link rate are shown when available.");
+            ui.separator();
             ui.heading("Wi-Fi");
             ui.label(if self.wifi_status.is_empty() {
                 "Press refresh to read current connection metadata"
@@ -96,6 +100,19 @@ impl eframe::App for NetVisionApp {
                         None => "unknown",
                     };
                     ui.label(format!("Link state: {state}"));
+                    ui.label(format!("MAC: {}", interface.mac_address.as_deref().unwrap_or("not reported")));
+                    let medium = match interface.connection_type {
+                        InterfaceConnectionType::Wifi => "Wi-Fi",
+                        InterfaceConnectionType::Ethernet => "Ethernet",
+                        InterfaceConnectionType::Loopback => "Loopback",
+                        InterfaceConnectionType::Other => "Other",
+                        InterfaceConnectionType::Unknown => "Unknown",
+                    };
+                    ui.label(format!("Connection: {medium}"));
+                    ui.label(interface.link_speed_mbps.map_or_else(
+                        || "Link rate: unavailable".to_owned(),
+                        |speed| format!("Link rate: {speed} Mbps"),
+                    ));
                 });
             }
             ui.separator();
