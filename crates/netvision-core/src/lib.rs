@@ -9,8 +9,7 @@ impl IpAddress {
     ///
     /// # Errors
     ///
-    /// Returns std::net::AddrParseError when the input is not a valid IP address.
-    #[must_use]
+    /// Returns `std::net::AddrParseError` when the input is not a valid IP address.
     pub fn parse(value: impl Into<String>) -> Result<Self, std::net::AddrParseError> {
         let parsed = value.into().parse::<std::net::IpAddr>()?;
         Ok(Self(parsed.to_string()))
