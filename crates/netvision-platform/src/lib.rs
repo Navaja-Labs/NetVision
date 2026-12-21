@@ -52,7 +52,7 @@ fn read_link_metadata() -> BTreeMap<String, LinkMetadata> {
         let name = name.split('@').next().unwrap_or(name).trim();
         let fields = detail.split_whitespace().collect::<Vec<_>>();
         let mac = fields.windows(2).find(|p| p[0] == "link/ether").map(|p| p[1].to_owned());
-        let is_up = fields.iter().any(|v| *v == "UP");
+        let is_up = detail.contains(",UP,") || detail.contains(",UP>;");
         let kind = if name == "lo" { InterfaceConnectionType::Loopback } else if wifi.contains(name) { InterfaceConnectionType::Wifi } else if mac.is_some() { InterfaceConnectionType::Ethernet } else { InterfaceConnectionType::Other };
         let speed = if kind == InterfaceConnectionType::Wifi {
             Command::new("iw").args(["dev", name, "link"]).output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.trim().strip_prefix("tx bitrate:")).and_then(|v| v.split_whitespace().next()?.parse::<f32>().ok()).map(|v| v.round() as u32))
@@ -91,7 +91,7 @@ impl InterfaceProvider for SystemInterfaceProvider {
                 interfaces
                     .entry(interface.name.clone())
                     .or_insert_with(|| NetworkInterface {
-                        name: interface.name,
+                        name: interface.name.clone(),
                         addresses: Vec::new(),
                         is_up: link_metadata.get(&interface.name).map(|item| item.is_up),
                         mac_address: link_metadata.get(&interface.name).and_then(|item| item.mac_address.clone()),
