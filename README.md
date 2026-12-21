@@ -8,7 +8,7 @@ NetVision es una herramienta multiplataforma de visibilidad e inventario de rede
 **Estado: desarrollo temprano con funciones locales operativas.** Incluye inventario de interfaces, lectura pasiva de la caché ARP/vecinos del sistema, metadatos de la conexión Wi-Fi activa, historial SQLite local, pistas OUI conservadoras, exportación CSV/JSON y un primer panel gráfico.
 
 ### Funciones
-- **Interfaces:** nombres y direcciones IPv4/IPv6 informadas por el sistema.
+- **Interfaces:** nombres, direcciones IPv4/IPv6, MAC, tipo de conexión (Ethernet/Wi-Fi), estado y velocidad de enlace negociada cuando Linux la informa.
 - **Dispositivos:** lectura de la tabla de vecinos existente del sistema operativo. No hace ping, no sondea equipos ni inicia escaneos.
 - **Wi-Fi:** metadatos de la conexión actual mediante comandos nativos de solo lectura. Los campos no proporcionados quedan como no disponibles.
 - **Historial:** observaciones locales guardadas en SQLite en ~/.netvision/history.sqlite3 (Windows: perfil del usuario).
@@ -29,7 +29,7 @@ cargo run -p netvision-cli -- export --format csv --output netvision-history.csv
 cargo run -p netvision-desktop
 ```
 
-En Linux, Wi-Fi utiliza iw y la tabla de vecinos utiliza ip neigh; instala las herramientas correspondientes si faltan. En Windows se usa netsh wlan y arp -a. En macOS se consultan utilidades locales del sistema. La disponibilidad depende del sistema, controlador y permisos.
+En Linux, NetVision usa `ip` para interfaces y vecinos, `iw` para metadatos Wi-Fi y `ethtool` opcional para velocidad Ethernet. La tasa Wi-Fi es la tasa PHY de transmisión, no la velocidad real de Internet. En Windows se usa netsh wlan y arp -a. En macOS se consultan utilidades locales del sistema. La disponibilidad depende del sistema, controlador y permisos.
 
 ### Seguridad y privacidad
 - Solo redes propias o explícitamente autorizadas.
@@ -48,7 +48,7 @@ NetVision is a cross-platform local network visibility and inventory tool writte
 **Status: early development with operational local features.** It includes interface inventory, passive reads of the OS ARP/neighbor cache, active Wi-Fi connection metadata, local SQLite history, conservative OUI hints, CSV/JSON export, and an initial desktop dashboard.
 
 ### Features
-- **Interfaces:** OS-reported interface names and IPv4/IPv6 addresses.
+- **Interfaces:** OS-reported names, IPv4/IPv6 addresses, MAC address, connection type (Ethernet/Wi-Fi), state, and negotiated link rate when Linux reports it.
 - **Devices:** reads the operating system's existing neighbor table. It does not ping, probe, or initiate host scans.
 - **Wi-Fi:** current connection metadata through native read-only commands. Fields not provided by the OS remain unavailable.
 - **History:** local SQLite observations at ~/.netvision/history.sqlite3 (Windows: user profile).
@@ -69,7 +69,7 @@ cargo run -p netvision-cli -- export --format csv --output netvision-history.csv
 cargo run -p netvision-desktop
 ```
 
-On Linux, Wi-Fi status uses iw and the neighbor cache uses ip neigh; install the corresponding system utilities if missing. Windows uses netsh wlan and arp -a. macOS reads local system utilities. Availability depends on OS, driver, and permissions.
+On Linux, NetVision uses `ip` for interfaces and neighbors, `iw` for Wi-Fi metadata, and optional `ethtool` for Ethernet link rate. The Wi-Fi value is the transmit PHY rate, not actual internet throughput. Windows uses netsh wlan and arp -a. macOS reads local system utilities. Availability depends on OS, driver, and permissions.
 
 ### Security and privacy
 - Owned or explicitly authorized networks only.
@@ -81,3 +81,6 @@ On Linux, Wi-Fi status uses iw and the neighbor cache uses ip neigh; install the
 See the documentation in docs/ for scope, security, privacy, architecture, platform support, and roadmap.
 
 License: GNU GPL-3.0-only.
+
+
+**Nota / Note:** MAC vendor hints identify only the registered manufacturer prefix. They do not reveal geographic location, device owner, or exact model. Other operating systems currently report these new link fields as unavailable until their native collectors are added.
