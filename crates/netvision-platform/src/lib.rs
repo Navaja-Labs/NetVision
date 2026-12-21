@@ -523,7 +523,7 @@ mod tests {
         let result = SystemInterfaceProvider::new().list_interfaces();
         assert!(result.is_ok(), "interface enumeration failed: {result:?}");
         for interface in result.unwrap() {
-            assert!(!interface.name.is_empty());
+            assert_ne!(interface.name, "");
             for address in interface.addresses {
                 assert!(address.as_str().parse::<std::net::IpAddr>().is_ok());
             }
