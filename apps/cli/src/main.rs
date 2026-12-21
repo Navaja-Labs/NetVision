@@ -5,7 +5,7 @@ use netvision_platform::{
     SystemWifiProvider, WifiProvider,
 };
 use netvision_storage::SqliteObservationStore;
-use std::{fs, path::PathBuf, process::ExitCode};
+use std::{fs, path::PathBuf, process::{Command, ExitCode}, thread, time::Duration};
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -13,6 +13,8 @@ fn main() -> ExitCode {
         Some("interfaces") if args.next().is_none() => list_interfaces(),
         Some("devices") if args.next().is_none() => list_devices(),
         Some("wifi") if args.next().is_none() => show_wifi(),
+        Some("status") if args.next().is_none() => show_status(),
+        Some("monitor") if args.next().is_none() => monitor_traffic(),
         Some("history") if args.next().is_none() => show_history(),
         Some("export") => export_history(args.collect()),
         Some("--help" | "-h") | None => {
@@ -34,6 +36,8 @@ fn print_help() {
     println!("  netvision interfaces       List local interfaces and IP addresses");
     println!("  netvision devices          Read the OS neighbor cache (no probes)");
     println!("  netvision wifi             Show current Wi-Fi connection metadata");
+    println!("  netvision status           Show connection, gateway and DNS details");
+    println!("  netvision monitor          Live local interface traffic (Ctrl+C to stop)");
     println!("  netvision history          Show locally stored observations");
     println!("  netvision export --format csv|json [--output FILE]");
     println!("  netvision --help           Show this help\n");
@@ -159,6 +163,156 @@ fn show_wifi() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn connection_type_label(kind: netvision_core::InterfaceConnectionType) -> &'static str {
+    match kind {
+        netvision_core::InterfaceConnectionType::Wifi => "Wi-Fi",
+        netvision_core::InterfaceConnectionType::Ethernet => "Ethernet",
+        netvision_core::InterfaceConnectionType::Loopback => "Loopback",
+        netvision_core::InterfaceConnectionType::Other => "Other",
+        netvision_core::InterfaceConnectionType::Unknown => "Unknown",
+    }
+}
+
+fn show_status() -> ExitCode {
+    println!("NetVision — local connection status\\n==================================");
+    let interfaces = match SystemInterfaceProvider::new().list_interfaces() {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!("Could not enumerate interfaces: {error:?}");
+            return ExitCode::FAILURE;
+        }
+    };
+    for item in interfaces {
+        println!("\\n{} [{}]", item.name, connection_type_label(item.connection_type));
+        println!("  State: {}", item.is_up.map_or("unknown", |up| if up { "up" } else { "down" }));
+        println!("  MAC: {}", item.mac_address.as_deref().unwrap_or("not reported"));
+        println!("  Link rate: {}", item.link_speed_mbps.map_or_else(|| "not reported".into(), |v| format!("{v} Mbps")));
+        for address in item.addresses {
+            println!("  IP: {}", address.as_str());
+        }
+    }
+    println!("\\nGateway / DNS");
+    match read_route_and_dns() {
+        Ok(lines) if !lines.is_empty() => for line in lines { println!("  {line}"); },
+        Ok(_) => println!("  Not reported by this system."),
+        Err(error) => println!("  Could not read details: {error}"),
+    }
+    println!("\\nLink speed is negotiated adapter rate, not internet throughput.");
+    ExitCode::SUCCESS
+}
+
+#[cfg(target_os = "linux")]
+fn read_route_and_dns() -> Result<Vec<String>, String> {
+    let mut result = Vec::new();
+    if let Ok(output) = Command::new("ip").args(["route", "show", "default"]).output() {
+        if output.status.success() {
+            for line in String::from_utf8_lossy(&output.stdout).lines() {
+                if let Some(gateway) = line.split_whitespace().collect::<Vec<_>>().windows(2)
+                    .find(|pair| pair[0] == "via").map(|pair| pair[1]) {
+                    result.push(format!("Default gateway: {gateway}"));
+                }
+                if let Some(device) = line.split_whitespace().collect::<Vec<_>>().windows(2)
+                    .find(|pair| pair[0] == "dev").map(|pair| pair[1]) {
+                    result.push(format!("Default interface: {device}"));
+                }
+            }
+        }
+    }
+    if let Ok(content) = fs::read_to_string("/etc/resolv.conf") {
+        for server in content.lines().filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            (parts.next()? == "nameserver").then(|| parts.next()).flatten()
+        }) {
+            result.push(format!("DNS: {server}"));
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(target_os = "windows")]
+fn read_route_and_dns() -> Result<Vec<String>, String> {
+    let script = r#"Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -or $_.DNSServer } | ForEach-Object { if ($_.IPv4DefaultGateway) { "Gateway: $($_.IPv4DefaultGateway.NextHop)" }; foreach ($dns in $_.DNSServer.ServerAddresses) { "DNS: $dns" } }"#;
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output().map_err(|error| error.to_string())?;
+    if !output.status.success() { return Err("PowerShell network configuration query failed".into()); }
+    Ok(String::from_utf8_lossy(&output.stdout).lines().map(str::trim)
+        .filter(|line| !line.is_empty()).map(str::to_owned).collect())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn read_route_and_dns() -> Result<Vec<String>, String> {
+    Err("Only Windows and Linux are supported".into())
+}
+
+fn monitor_traffic() -> ExitCode {
+    println!("Live interface traffic — press Ctrl+C to stop.");
+    let mut previous = match read_traffic_counters() {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!("Could not read interface counters: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    loop {
+        thread::sleep(Duration::from_secs(1));
+        let current = match read_traffic_counters() {
+            Ok(value) => value,
+            Err(error) => {
+                eprintln!("Could not read interface counters: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
+        println!("\\n{:<24} {:>14} {:>14}", "INTERFACE", "DOWNLOAD", "UPLOAD");
+        for (name, (rx, tx)) in &current {
+            if let Some((old_rx, old_tx)) = previous.get(name) {
+                let down = rx.saturating_sub(*old_rx) as f64 * 8.0 / 1_000_000.0;
+                let up = tx.saturating_sub(*old_tx) as f64 * 8.0 / 1_000_000.0;
+                println!("{name:<24} {:>10.3} Mbps {:>10.3} Mbps", down, up);
+            }
+        }
+        previous = current;
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn read_traffic_counters() -> Result<std::collections::BTreeMap<String, (u64, u64)>, String> {
+    let content = fs::read_to_string("/proc/net/dev").map_err(|error| error.to_string())?;
+    let mut result = std::collections::BTreeMap::new();
+    for line in content.lines().skip(2) {
+        let Some((name, counters)) = line.split_once(':') else { continue; };
+        let values = counters.split_whitespace().filter_map(|value| value.parse::<u64>().ok()).collect::<Vec<_>>();
+        if values.len() >= 9 {
+            result.insert(name.trim().to_owned(), (values[0], values[8]));
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(target_os = "windows")]
+fn read_traffic_counters() -> Result<std::collections::BTreeMap<String, (u64, u64)>, String> {
+    let script = r#"Get-NetAdapterStatistics | ForEach-Object { "$($_.Name)|$($_.ReceivedBytes)|$($_.SentBytes)" }"#;
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output().map_err(|error| error.to_string())?;
+    if !output.status.success() { return Err("Could not query adapter traffic counters".into()); }
+    let mut result = std::collections::BTreeMap::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let fields = line.trim().split('|').collect::<Vec<_>>();
+        if fields.len() == 3 {
+            if let (Ok(rx), Ok(tx)) = (fields[1].parse::<u64>(), fields[2].parse::<u64>()) {
+                result.insert(fields[0].to_owned(), (rx, tx));
+            }
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn read_traffic_counters() -> Result<std::collections::BTreeMap<String, (u64, u64)>, String> {
+    Err("Only Windows and Linux are supported".into())
 }
 
 fn show_history() -> ExitCode {
