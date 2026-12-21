@@ -1,63 +1,77 @@
 # Roadmap / Hoja de ruta
+
 ## Español
-Una etapa solo se completa cuando existen implementación, pruebas y documentación.
+Una etapa se marca completa únicamente cuando implementación, pruebas y documentación están listas.
+
 ### Etapa 0 — Base
 - [x] Workspace Rust y separación modular.
 - [x] Modelos de dominio compartidos.
-- [x] CLI informativa.
-- [x] Documentación de arquitectura y seguridad.
+- [x] Documentación bilingüe de arquitectura y seguridad.
 - [ ] Validación local en todos los sistemas objetivo.
+
 ### Etapa 1 — Inventario local
-- [x] Enumeración multiplataforma de interfaces locales.
-- [x] Direcciones IPv4/IPv6 asignadas.
-- [x] CLI `netvision interfaces`.
-- [x] Pruebas de enumeración y validación de direcciones.
-- [x] Estado desconocido explícito cuando la API no informa el estado del enlace.
-- [ ] Gateway y tabla de rutas por plataforma.
-- [ ] Diagnósticos específicos de permisos/capacidades.
+- [x] Enumeración de interfaces e IP IPv4/IPv6.
+- [x] CLI netvision interfaces.
+- [ ] Gateway, máscara y rutas por plataforma.
+- [ ] Estado real de interfaz por plataforma.
+
 ### Etapa 2 — LAN autorizada
-- [ ] Validación de alcance explícito.
-- [ ] Descubrimiento conservador.
-- [ ] Hostname y MAC cuando estén disponibles.
-- [ ] Pruebas sintéticas y locales.
+- [x] Modelo de alcance IPv4 ordenado y limitado a 4.096 direcciones.
+- [x] Pruebas de límites y pertenencia al alcance.
+- [ ] Fuente pasiva de vecinos del sistema operativo (ARP/ND).
+- [ ] Descubrimiento conservador con consentimiento y pruebas locales.
+
 ### Etapa 3 — Wi-Fi
-- [ ] Adaptadores Linux y Windows.
-- [ ] Banda, canal, señal y seguridad.
-- [ ] Limitaciones de hardware/controladores.
+- [x] Modelo de observación Wi-Fi.
+- [x] Clasificación de banda cuando se conoce la frecuencia.
+- [ ] Recolección nativa de SSID, canal, señal y seguridad en Linux/Windows/macOS.
+- [ ] Pruebas con hardware y controladores reales.
+
 ### Etapa 4 — Identificación y almacenamiento
-- [ ] Fuente OUI mantenida.
-- [ ] Pistas basadas en evidencia.
-- [ ] Esquema/migraciones SQLite y retención local.
+- [x] Pistas OUI de demostración con confianza baja y evidencia.
+- [x] Almacenamiento SQLite local de observaciones.
+- [ ] Base OUI completa, versionada y mantenida.
+- [ ] Migraciones, retención configurable y exportación.
+
 ### Etapa 5 — Aplicaciones e integraciones
-- [ ] Escritorio, Android y presencia PS4 en LAN autorizada.
+- [ ] GUI de escritorio.
+- [ ] Aplicación Android con permisos y APIs oficiales.
+- [ ] Presencia PS4 en LAN autorizada mediante métodos documentados.
+
 ## English
-A stage is complete only when implementation, tests, and documentation are present.
+A stage is complete only when implementation, tests, and documentation are complete.
+
 ### Stage 0 — Foundation
 - [x] Rust workspace and modular boundaries.
 - [x] Shared domain models.
-- [x] Informational CLI.
-- [x] Architecture and security documentation.
-- [ ] Local validation on all target operating systems.
+- [x] Bilingual architecture and security documentation.
+- [ ] Local validation on every target operating system.
+
 ### Stage 1 — Local inventory
-- [x] Cross-platform local interface enumeration.
-- [x] Assigned IPv4/IPv6 addresses.
-- [x] `netvision interfaces` CLI command.
-- [x] Enumeration and address-validation tests.
-- [x] Explicit unknown link state when the API does not report it.
-- [ ] Gateway and routing table per platform.
-- [ ] Platform-specific permission/capability diagnostics.
+- [x] Interface and IPv4/IPv6 enumeration.
+- [x] netvision interfaces CLI command.
+- [ ] Platform-specific gateway, netmask, and route collection.
+- [ ] Actual interface state per platform.
+
 ### Stage 2 — Authorized LAN
-- [ ] Explicit scope validation.
-- [ ] Conservative discovery.
-- [ ] Hostname and MAC when available.
-- [ ] Synthetic and local tests.
+- [x] Ordered IPv4 scope model capped at 4,096 addresses.
+- [x] Scope boundary and membership tests.
+- [ ] Passive OS neighbor table source (ARP/ND).
+- [ ] Conservative discovery with consent and local tests.
+
 ### Stage 3 — Wi-Fi
-- [ ] Linux and Windows adapters.
-- [ ] Band, channel, signal, and security.
-- [ ] Hardware/driver limitations.
+- [x] Wi-Fi observation model.
+- [x] Band classification when frequency is known.
+- [ ] Native SSID, channel, signal, and security collection on Linux/Windows/macOS.
+- [ ] Testing with real hardware and drivers.
+
 ### Stage 4 — Identification and storage
-- [ ] Maintained OUI source.
-- [ ] Evidence-based hints.
-- [ ] SQLite schema/migrations and local retention.
+- [x] Demonstration OUI hints with low confidence and evidence.
+- [x] Local SQLite observation storage.
+- [ ] Complete, versioned, maintained OUI database.
+- [ ] Migrations, configurable retention, and export.
+
 ### Stage 5 — Applications and integrations
-- [ ] Desktop, Android, and authorized-LAN PS4 presence.
+- [ ] Desktop GUI.
+- [ ] Android app using official APIs and permissions.
+- [ ] Authorized-LAN PS4 presence through documented methods.
