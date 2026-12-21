@@ -8,7 +8,9 @@ NetVision es una herramienta de visibilidad e inventario para Windows y Linux de
 **Estado: desarrollo temprano con funciones locales operativas.** Incluye inventario de interfaces, lectura pasiva de la caché ARP/vecinos del sistema, metadatos de la conexión Wi-Fi activa, historial SQLite local, pistas OUI conservadoras, exportación CSV/JSON y un primer panel gráfico.
 
 ### Funciones
-- **Interfaces:** nombres, direcciones IPv4/IPv6, MAC, tipo de conexión (Ethernet/Wi-Fi), estado y velocidad de enlace negociada cuando el sistema operativo la informa.
+- **Interfaces:** nombres, direcciones IPv4/IPv6, MAC, tipo de conexión (Ethernet/Wi-Fi), estado y velocidad negociada cuando el sistema la informa.
+- **Estado de red:** comando `status` para consultar interfaces, gateway predeterminado y DNS.
+- **Monitor de tráfico:** comando `monitor` para ver tasas locales de descarga/subida por interfaz en tiempo real.
 - **Dispositivos:** lectura de la tabla de vecinos existente del sistema operativo. No hace ping, no sondea equipos ni inicia escaneos.
 - **Wi-Fi:** metadatos de la conexión actual mediante comandos nativos de solo lectura. Los campos no proporcionados quedan como no disponibles.
 - **Historial:** observaciones locales guardadas en SQLite en ~/.netvision/history.sqlite3 (Windows: perfil del usuario).
@@ -29,7 +31,7 @@ cargo run -p netvision-cli -- export --format csv --output netvision-history.csv
 cargo run -p netvision-desktop
 ```
 
-En Linux, NetVision usa `ip` para interfaces y vecinos, `iw` para metadatos Wi-Fi y `ethtool` opcional para velocidad Ethernet. La tasa Wi-Fi es la tasa PHY de transmisión, no la velocidad real de Internet. En Windows se usa netsh wlan y arp -a. En macOS se consultan utilidades locales del sistema. La disponibilidad depende del sistema, controlador y permisos.
+En Linux, NetVision usa `ip`, `/proc/net/dev`, `iw` y `ethtool` opcional. En Windows consulta adaptadores y contadores mediante PowerShell, Wi-Fi mediante `netsh wlan` y vecinos mediante `arp -a`. `monitor` calcula tasas usando contadores locales del sistema; no realiza una prueba de velocidad de Internet. La disponibilidad depende del controlador y permisos.
 
 ### Seguridad y privacidad
 - Solo redes propias o explícitamente autorizadas.
@@ -48,7 +50,9 @@ NetVision is a Windows and Linux local network visibility and inventory tool wri
 **Status: early development with operational local features.** It includes interface inventory, passive reads of the OS ARP/neighbor cache, active Wi-Fi connection metadata, local SQLite history, conservative OUI hints, CSV/JSON export, and an initial desktop dashboard.
 
 ### Features
-- **Interfaces:** OS-reported names, IPv4/IPv6 addresses, MAC address, connection type (Ethernet/Wi-Fi), state, and negotiated link rate when Linux reports it.
+- **Interfaces:** OS-reported names, IPv4/IPv6 addresses, MAC address, connection type (Ethernet/Wi-Fi), state, and negotiated link rate when available.
+- **Network status:** `status` displays interfaces, default gateway, and DNS information.
+- **Traffic monitor:** `monitor` displays live local download/upload rates per interface.
 - **Devices:** reads the operating system's existing neighbor table. It does not ping, probe, or initiate host scans.
 - **Wi-Fi:** current connection metadata through native read-only commands. Fields not provided by the OS remain unavailable.
 - **History:** local SQLite observations at ~/.netvision/history.sqlite3 (Windows: user profile).
@@ -69,7 +73,7 @@ cargo run -p netvision-cli -- export --format csv --output netvision-history.csv
 cargo run -p netvision-desktop
 ```
 
-On Linux, NetVision uses `ip` for interfaces and neighbors, `iw` for Wi-Fi, and optional `ethtool` for Ethernet link rate. On Windows it queries adapters through PowerShell, Wi-Fi through `netsh wlan`, and neighbors through `arp -a`. Link rate is distinct from actual internet throughput. Availability depends on drivers and permissions.
+On Linux, NetVision uses `ip`, `/proc/net/dev`, `iw`, and optional `ethtool`. On Windows it queries adapters and counters through PowerShell, Wi-Fi through `netsh wlan`, and neighbors through `arp -a`. `monitor` calculates rates from local OS counters; it is not an internet speed test. Availability depends on drivers and permissions.
 
 ### Security and privacy
 - Owned or explicitly authorized networks only.
