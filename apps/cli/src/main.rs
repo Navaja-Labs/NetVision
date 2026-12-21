@@ -544,7 +544,7 @@ mod tests {
     }
     #[test]
     fn json_escapes_control_characters() {
-        assert_eq!(json_string("a\nb"), "\"a\nb\"");
+        assert_eq!(json_string("a\nb"), "\"a\\nb\"");
     }
     #[test]
     fn help_documents_all_main_commands() {
