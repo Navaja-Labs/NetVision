@@ -63,7 +63,59 @@ fn read_link_metadata() -> BTreeMap<String, LinkMetadata> {
     }
     result
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+fn read_link_metadata() -> BTreeMap<String, LinkMetadata> {
+    // PowerShell reads adapter metadata from Windows' native networking stack.
+    // The command is read-only and does not enumerate or contact remote hosts.
+    let script = r#"Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)|$($_.Status)|$($_.MacAddress)|$($_.LinkSpeed)|$($_.PhysicalMediaType)" }"#;
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output();
+    let Ok(output) = output else { return BTreeMap::new(); };
+    if !output.status.success() { return BTreeMap::new(); }
+    let mut result = BTreeMap::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let fields = line.trim().split('|').collect::<Vec<_>>();
+        if fields.len() != 5 || fields[0].is_empty() { continue; }
+        let media = fields[4].to_ascii_lowercase();
+        let name = fields[0].to_owned();
+        let kind = if media.contains("802.11") || media.contains("wireless") {
+            InterfaceConnectionType::Wifi
+        } else if media.contains("802.3") || media.contains("ethernet") {
+            InterfaceConnectionType::Ethernet
+        } else {
+            InterfaceConnectionType::Other
+        };
+        let speed = parse_windows_link_speed(fields[3]);
+        let mac = fields[2].trim();
+        result.insert(name, LinkMetadata {
+            is_up: fields[1].eq_ignore_ascii_case("up"),
+            mac_address: (!mac.is_empty() && mac != "00-00-00-00-00-00").then(|| mac.to_owned()),
+            connection_type: kind,
+            link_speed_mbps: speed,
+        });
+    }
+    result
+}
+
+#[cfg(target_os = "windows")]
+fn parse_windows_link_speed(value: &str) -> Option<u32> {
+    let normalized = value.trim().to_ascii_lowercase();
+    let (number, multiplier) = if let Some(value) = normalized.strip_suffix("gbps") {
+        (value.trim(), 1_000.0)
+    } else if let Some(value) = normalized.strip_suffix("mbps") {
+        (value.trim(), 1.0)
+    } else if let Some(value) = normalized.strip_suffix("kbps") {
+        (value.trim(), 0.001)
+    } else {
+        return None;
+    };
+    let value = number.parse::<f64>().ok()? * multiplier;
+    (value.is_finite() && value > 0.0 && value <= f64::from(u32::MAX))
+        .then(|| value.round() as u32)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn read_link_metadata() -> BTreeMap<String, LinkMetadata> { BTreeMap::new() }
 
 /// Native provider for local interface metadata.
