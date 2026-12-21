@@ -27,10 +27,14 @@ pub fn vendor_from_mac(mac: &str) -> Option<IdentificationHint> {
         _ => return None,
     };
 
-    IdentificationHint::new(vendor, 35, vec![
-        format!("MAC OUI prefix: {prefix}"),
-        "Small built-in reference list; verify against a current IEEE registry".to_owned(),
-    ])
+    IdentificationHint::new(
+        vendor,
+        35,
+        vec![
+            format!("MAC OUI prefix: {prefix}"),
+            "Small built-in reference list; verify against a current IEEE registry".to_owned(),
+        ],
+    )
 }
 
 /// Creates a low-confidence hint from vendor metadata supplied by another source.
@@ -50,7 +54,11 @@ pub fn vendor_hint(vendor: &str) -> Option<IdentificationHint> {
 fn normalize_mac(value: &str) -> Option<String> {
     let compact = match value.len() {
         12 if value.bytes().all(|byte| byte.is_ascii_hexdigit()) => value.to_owned(),
-        17 if value.as_bytes().get(2).is_some_and(|separator| *separator == b':' || *separator == b'-') => {
+        17 if value
+            .as_bytes()
+            .get(2)
+            .is_some_and(|separator| *separator == b':' || *separator == b'-') =>
+        {
             let separator = value.as_bytes()[2];
             if value.as_bytes().iter().enumerate().any(|(index, byte)| {
                 if index % 3 == 2 {
@@ -61,7 +69,10 @@ fn normalize_mac(value: &str) -> Option<String> {
             }) {
                 return None;
             }
-            value.chars().filter(|character| *character != char::from(separator)).collect()
+            value
+                .chars()
+                .filter(|character| *character != char::from(separator))
+                .collect()
         }
         14 if value.as_bytes().get(4) == Some(&b'.') && value.as_bytes().get(9) == Some(&b'.') => {
             let bytes = value.as_bytes();
@@ -74,7 +85,10 @@ fn normalize_mac(value: &str) -> Option<String> {
             }) {
                 return None;
             }
-            value.chars().filter(|character| *character != '.').collect()
+            value
+                .chars()
+                .filter(|character| *character != '.')
+                .collect()
         }
         _ => return None,
     };
