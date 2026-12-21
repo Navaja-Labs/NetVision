@@ -40,6 +40,16 @@ pub trait WifiProvider {
 #[derive(Debug, Clone)]
 struct LinkMetadata { is_up: bool, mac_address: Option<String>, connection_type: InterfaceConnectionType, link_speed_mbps: Option<u32> }
 
+/// Reads the exact UP flag from the angle-bracketed flags in an `ip link` row.
+#[cfg(target_os = "linux")]
+fn parse_link_is_up(detail: &str) -> bool {
+    detail
+        .split_whitespace()
+        .next()
+        .and_then(|flags| flags.strip_prefix('<')?.strip_suffix('>'))
+        .is_some_and(|flags| flags.split(',').any(|flag| flag == "UP"))
+}
+
 #[cfg(target_os = "linux")]
 fn read_link_metadata() -> BTreeMap<String, LinkMetadata> {
     let mut result = BTreeMap::new();
@@ -52,7 +62,7 @@ fn read_link_metadata() -> BTreeMap<String, LinkMetadata> {
         let name = name.split('@').next().unwrap_or(name).trim();
         let fields = detail.split_whitespace().collect::<Vec<_>>();
         let mac = fields.windows(2).find(|p| p[0] == "link/ether").map(|p| p[1].to_owned());
-        let is_up = detail.contains(",UP,") || detail.contains(",UP>;");
+        let is_up = parse_link_is_up(detail);
         let kind = if name == "lo" { InterfaceConnectionType::Loopback } else if wifi.contains(name) { InterfaceConnectionType::Wifi } else if mac.is_some() { InterfaceConnectionType::Ethernet } else { InterfaceConnectionType::Other };
         let speed = if kind == InterfaceConnectionType::Wifi {
             Command::new("iw").args(["dev", name, "link"]).output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.trim().strip_prefix("tx bitrate:")).and_then(|v| v.split_whitespace().next()?.parse::<f32>().ok()).map(|v| v.round() as u32))
@@ -520,10 +530,14 @@ mod tests {
         assert_eq!(channel_from_frequency_mhz(900), None);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
-    fn provider_does_not_fabricate_link_state() {
-        let interfaces = SystemInterfaceProvider::new().list_interfaces().unwrap();
-        assert!(interfaces.iter().all(|interface| interface.is_up.is_none()));
+    fn parses_link_up_flag_without_confusing_lower_up() {
+        assert!(parse_link_is_up("<BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500"));
+        assert!(parse_link_is_up("<LOOPBACK,UP,LOWER_UP> mtu 65536"));
+        assert!(!parse_link_is_up("<BROADCAST,MULTICAST> mtu 1500"));
+        assert!(!parse_link_is_up("<BROADCAST,LOWER_UP> mtu 1500"));
+        assert!(!parse_link_is_up("malformed link row"));
     }
     #[cfg(target_os = "linux")]
     #[test]
