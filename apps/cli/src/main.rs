@@ -250,6 +250,7 @@ fn read_route_and_dns() -> Result<Vec<String>, String> {
     Err("Only Windows and Linux are supported".into())
 }
 
+#[allow(clippy::cast_precision_loss)]
 fn monitor_traffic() -> ExitCode {
     println!("Live interface traffic — press Ctrl+C to stop.");
     println!("Refreshing this screen in place; rates are measured from local OS counters.");
@@ -320,7 +321,6 @@ fn monitor_traffic() -> ExitCode {
 }
 
 /// Formats one byte-per-second rate in Mbps, decimal KB/s, and decimal MB/s.
-#[allow(clippy::cast_precision_loss)]
 fn format_traffic_rate(bytes_per_second: f64) -> String {
     let megabits_per_second = bytes_per_second * 8.0 / 1_000_000.0;
     let kilobytes_per_second = bytes_per_second / 1_000.0;
