@@ -10,7 +10,7 @@ NetVision es una herramienta de visibilidad e inventario para Windows y Linux de
 ### Funciones
 - **Interfaces:** nombres, direcciones IPv4/IPv6, MAC, tipo de conexión (Ethernet/Wi-Fi), estado y velocidad negociada cuando el sistema la informa.
 - **Estado de red:** comando `status` para consultar interfaces, gateway predeterminado y DNS.
-- **Monitor de tráfico:** comando `monitor` para ver tasas locales de descarga/subida por interfaz en tiempo real.
+- **Monitor de tráfico:** comando `monitor` para ver tasas locales de descarga/subida por interfaz en tiempo real; redibuja una tabla fija en la terminal e incluye Mbps, KB/s y MB/s.
 - **Dispositivos:** lectura de la tabla de vecinos existente del sistema operativo. No hace ping, no sondea equipos ni inicia escaneos.
 - **Wi-Fi:** metadatos de la conexión actual mediante comandos nativos de solo lectura. Los campos no proporcionados quedan como no disponibles.
 - **Historial:** observaciones locales guardadas en SQLite en ~/.netvision/history.sqlite3 (Windows: perfil del usuario).
@@ -31,7 +31,7 @@ cargo run -p netvision-cli -- export --format csv --output netvision-history.csv
 cargo run -p netvision-desktop
 ```
 
-En Linux, NetVision usa `ip`, `/proc/net/dev`, `iw` y `ethtool` opcional. En Windows consulta adaptadores y contadores mediante PowerShell, Wi-Fi mediante `netsh wlan` y vecinos mediante `arp -a`. `monitor` calcula tasas usando contadores locales del sistema; no realiza una prueba de velocidad de Internet. La disponibilidad depende del controlador y permisos.
+En Linux, NetVision usa `ip`, `/proc/net/dev`, `iw` y `ethtool` opcional. En Windows consulta adaptadores y contadores mediante PowerShell, Wi-Fi mediante `netsh wlan` y vecinos mediante `arp -a`. `monitor` calcula tasas usando contadores locales del sistema, actualiza la misma pantalla e informa Mbps, KB/s y MB/s; no realiza una prueba de velocidad de Internet. La disponibilidad depende del controlador y permisos.
 
 ### Seguridad y privacidad
 - Solo redes propias o explícitamente autorizadas.
@@ -52,7 +52,7 @@ NetVision is a Windows and Linux local network visibility and inventory tool wri
 ### Features
 - **Interfaces:** OS-reported names, IPv4/IPv6 addresses, MAC address, connection type (Ethernet/Wi-Fi), state, and negotiated link rate when available.
 - **Network status:** `status` displays interfaces, default gateway, and DNS information.
-- **Traffic monitor:** `monitor` displays live local download/upload rates per interface.
+- **Traffic monitor:** `monitor` displays live local download/upload rates per interface, redraws one fixed terminal table, and shows Mbps, KB/s, and MB/s.
 - **Devices:** reads the operating system's existing neighbor table. It does not ping, probe, or initiate host scans.
 - **Wi-Fi:** current connection metadata through native read-only commands. Fields not provided by the OS remain unavailable.
 - **History:** local SQLite observations at ~/.netvision/history.sqlite3 (Windows: user profile).
@@ -73,7 +73,7 @@ cargo run -p netvision-cli -- export --format csv --output netvision-history.csv
 cargo run -p netvision-desktop
 ```
 
-On Linux, NetVision uses `ip`, `/proc/net/dev`, `iw`, and optional `ethtool`. On Windows it queries adapters and counters through PowerShell, Wi-Fi through `netsh wlan`, and neighbors through `arp -a`. `monitor` calculates rates from local OS counters; it is not an internet speed test. Availability depends on drivers and permissions.
+On Linux, NetVision uses `ip`, `/proc/net/dev`, `iw`, and optional `ethtool`. On Windows it queries adapters and counters through PowerShell, Wi-Fi through `netsh wlan`, and neighbors through `arp -a`. `monitor` calculates rates from local OS counters, refreshes the same screen, and reports Mbps, KB/s, and MB/s; it is not an internet speed test. Availability depends on drivers and permissions.
 
 ### Security and privacy
 - Owned or explicitly authorized networks only.
