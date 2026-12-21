@@ -64,7 +64,9 @@ impl SqliteObservationStore {
                 observed_at_unix INTEGER NOT NULL CHECK (observed_at_unix >= 0)
             );
             CREATE INDEX IF NOT EXISTS idx_observations_time
-                ON observations(observed_at_unix, id);",
+                ON observations(observed_at_unix, id);
+            CREATE INDEX IF NOT EXISTS idx_observations_ip_time
+                ON observations(ip_address, observed_at_unix DESC, id DESC);",
         ).map_err(backend_error)?;
         Ok(Self { connection })
     }
