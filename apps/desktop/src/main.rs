@@ -1,4 +1,4 @@
-//! NetVision desktop dashboard.
+//! `NetVision` desktop dashboard.
 use eframe::egui;
 use netvision_identification::vendor_from_mac;
 use netvision_core::InterfaceConnectionType;
