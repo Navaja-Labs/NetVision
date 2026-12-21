@@ -65,7 +65,8 @@ fn read_link_metadata() -> BTreeMap<String, LinkMetadata> {
         let is_up = parse_link_is_up(detail);
         let kind = if name == "lo" { InterfaceConnectionType::Loopback } else if wifi.contains(name) { InterfaceConnectionType::Wifi } else if mac.is_some() { InterfaceConnectionType::Ethernet } else { InterfaceConnectionType::Other };
         let speed = if kind == InterfaceConnectionType::Wifi {
-            Command::new("iw").args(["dev", name, "link"]).output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.trim().strip_prefix("tx bitrate:")).and_then(|v| v.split_whitespace().next()?.parse::<f32>().ok()).map(|v| v.round() as u32))
+            Command::new("iw").args(["dev", name, "link"]).output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.trim().strip_prefix("tx bitrate:")).and_then(|v| v.split_whitespace().next()?.parse::<f64>().ok())
+                .and_then(rounded_speed_mbps))
         } else if kind == InterfaceConnectionType::Ethernet {
             Command::new("ethtool").arg(name).output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.trim().strip_prefix("Speed:")).and_then(|v| v.trim().strip_suffix("Mb/s")?.parse::<u32>().ok()))
         } else { None };
@@ -121,8 +122,17 @@ fn parse_windows_link_speed(value: &str) -> Option<u32> {
         return None;
     };
     let value = number.parse::<f64>().ok()? * multiplier;
-    (value.is_finite() && value > 0.0 && value <= f64::from(u32::MAX))
-        .then(|| value.round() as u32)
+    rounded_speed_mbps(value)
+}
+
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn rounded_speed_mbps(value: f64) -> Option<u32> {
+    if value.is_finite() && value >= 0.0 && value <= f64::from(u32::MAX) {
+        value.round().to_string().parse().ok()
+    } else {
+        None
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
