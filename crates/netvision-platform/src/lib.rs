@@ -6,20 +6,31 @@ use std::collections::BTreeMap;
 /// Provides local network-interface metadata.
 pub trait InterfaceProvider {
     /// Returns interfaces visible to the current process.
+    ///
+    /// # Errors
+    ///
+    /// Returns PlatformError if the operating system cannot enumerate interfaces.
     fn list_interfaces(&self) -> Result<Vec<NetworkInterface>, PlatformError>;
 }
+
 /// Native interface provider for supported desktop operating systems.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemInterfaceProvider;
+
 impl SystemInterfaceProvider {
     /// Creates the native provider without performing system calls.
-    pub fn new() -> Self { Self }
+    #[must_use]
+    pub const fn new() -> Self {
+        Self
+    }
 }
+
 impl InterfaceProvider for SystemInterfaceProvider {
     fn list_interfaces(&self) -> Result<Vec<NetworkInterface>, PlatformError> {
         let system_interfaces = get_if_addrs()
             .map_err(|error| PlatformError::OperationFailed(error.to_string()))?;
         let mut interfaces: BTreeMap<String, NetworkInterface> = BTreeMap::new();
+
         for interface in system_interfaces {
             let address = match interface.addr {
                 get_if_addrs::IfAddr::V4(addr) => addr.ip.to_string(),
@@ -33,11 +44,15 @@ impl InterfaceProvider for SystemInterfaceProvider {
                 // This portable API reports addresses, not administrative/link state.
                 is_up: None,
             });
-            if !entry.addresses.contains(&parsed) { entry.addresses.push(parsed); }
+            if !entry.addresses.contains(&parsed) {
+                entry.addresses.push(parsed);
+            }
         }
+
         Ok(interfaces.into_values().collect())
     }
 }
+
 /// Errors returned by platform collectors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlatformError {
@@ -48,9 +63,11 @@ pub enum PlatformError {
     /// A platform API failed.
     OperationFailed(String),
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn native_provider_returns_valid_local_addresses() {
         let result = SystemInterfaceProvider::new().list_interfaces();
@@ -62,6 +79,7 @@ mod tests {
             }
         }
     }
+
     #[test]
     fn provider_does_not_fabricate_link_state() {
         let interfaces = SystemInterfaceProvider::new().list_interfaces().unwrap();

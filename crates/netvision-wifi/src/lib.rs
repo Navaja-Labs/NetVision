@@ -32,6 +32,10 @@ pub struct WifiObservation {
 }
 
 /// Classifies a reported center frequency without guessing outside common bands.
+///
+/// This helper only classifies a frequency already supplied by a trusted platform
+/// API; it does not discover channels or infer radio metadata from IP addresses.
+#[must_use]
 pub fn band_from_frequency_mhz(frequency_mhz: u32) -> WifiBand {
     match frequency_mhz {
         2_400..=2_500 => WifiBand::Ghz2_4,
@@ -41,7 +45,8 @@ pub fn band_from_frequency_mhz(frequency_mhz: u32) -> WifiBand {
     }
 }
 
-/// Returns a concise label for a Wi-Fi band.
+/// Returns a concise, stable label for a Wi-Fi band.
+#[must_use]
 pub fn band_label(band: WifiBand) -> &'static str {
     match band {
         WifiBand::Ghz2_4 => "2.4 GHz",
@@ -67,6 +72,7 @@ mod tests {
         assert_eq!(band_from_frequency_mhz(5_180), WifiBand::Ghz5);
         assert_eq!(band_from_frequency_mhz(6_105), WifiBand::Ghz6);
         assert_eq!(band_from_frequency_mhz(900), WifiBand::Unknown);
+        assert_eq!(band_from_frequency_mhz(7_126), WifiBand::Unknown);
     }
 
     #[test]

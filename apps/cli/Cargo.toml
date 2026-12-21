@@ -6,12 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Command-line entry point for NetVision"
+
 [dependencies]
-netvision-core = { path = "../../crates/netvision-core" }
 netvision-platform = { path = "../../crates/netvision-platform" }
-netvision-scanner = { path = "../../crates/netvision-scanner" }
-netvision-wifi = { path = "../../crates/netvision-wifi" }
-netvision-identification = { path = "../../crates/netvision-identification" }
-netvision-storage = { path = "../../crates/netvision-storage" }
+
 [lints]
 workspace = true
