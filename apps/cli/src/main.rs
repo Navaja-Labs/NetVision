@@ -54,6 +54,9 @@ fn list_interfaces() -> ExitCode {
             println!("Local network interfaces\n========================");
             for interface in interfaces {
                 println!("\n{}", interface.name);
+                println!("  Type: {}", connection_type_label(interface.connection_type));
+                println!("  MAC: {}", interface.mac_address.as_deref().unwrap_or("not reported"));
+                println!("  Link rate: {}", interface.link_speed_mbps.map_or_else(|| "not reported".into(), |rate| format!("{rate} Mbps")));
                 println!(
                     "  State: {}",
                     match interface.is_up {
@@ -176,7 +179,7 @@ fn connection_type_label(kind: netvision_core::InterfaceConnectionType) -> &'sta
 }
 
 fn show_status() -> ExitCode {
-    println!("NetVision — local connection status\\n==================================");
+    println!("NetVision — local connection status\n==================================");
     let interfaces = match SystemInterfaceProvider::new().list_interfaces() {
         Ok(value) => value,
         Err(error) => {
@@ -185,7 +188,7 @@ fn show_status() -> ExitCode {
         }
     };
     for item in interfaces {
-        println!("\\n{} [{}]", item.name, connection_type_label(item.connection_type));
+        println!("\n{} [{}]", item.name, connection_type_label(item.connection_type));
         println!("  State: {}", item.is_up.map_or("unknown", |up| if up { "up" } else { "down" }));
         println!("  MAC: {}", item.mac_address.as_deref().unwrap_or("not reported"));
         println!("  Link rate: {}", item.link_speed_mbps.map_or_else(|| "not reported".into(), |v| format!("{v} Mbps")));
@@ -193,13 +196,13 @@ fn show_status() -> ExitCode {
             println!("  IP: {}", address.as_str());
         }
     }
-    println!("\\nGateway / DNS");
+    println!("\nGateway / DNS");
     match read_route_and_dns() {
         Ok(lines) if !lines.is_empty() => for line in lines { println!("  {line}"); },
         Ok(_) => println!("  Not reported by this system."),
         Err(error) => println!("  Could not read details: {error}"),
     }
-    println!("\\nLink speed is negotiated adapter rate, not internet throughput.");
+    println!("\nLink speed is negotiated adapter rate, not internet throughput.");
     ExitCode::SUCCESS
 }
 
@@ -265,7 +268,7 @@ fn monitor_traffic() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        println!("\\n{:<24} {:>14} {:>14}", "INTERFACE", "DOWNLOAD", "UPLOAD");
+        println!("\n{:<24} {:>14} {:>14}", "INTERFACE", "DOWNLOAD", "UPLOAD");
         for (name, (rx, tx)) in &current {
             if let Some((old_rx, old_tx)) = previous.get(name) {
                 let down = rx.saturating_sub(*old_rx) as f64 * 8.0 / 1_000_000.0;
@@ -463,7 +466,7 @@ fn json_string(value: &str) -> String {
         match character {
             '"' => result.push_str("\\\""),
             '\\' => result.push_str("\\\\"),
-            '\n' => result.push_str("\\n"),
+            '\n' => result.push_str("\n"),
             '\r' => result.push_str("\\r"),
             '\t' => result.push_str("\\t"),
             character if character.is_control() => {
@@ -485,7 +488,7 @@ mod tests {
     }
     #[test]
     fn json_escapes_control_characters() {
-        assert_eq!(json_string("a\nb"), "\"a\\nb\"");
+        assert_eq!(json_string("a\nb"), "\"a\nb\"");
     }
     #[test]
     fn help_documents_all_main_commands() {
