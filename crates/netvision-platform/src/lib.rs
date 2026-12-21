@@ -332,51 +332,71 @@ fn wifi_connection() -> Result<Option<WifiObservation>, PlatformError> {
     if !interfaces.status.success() {
         return Err(PlatformError::OperationFailed("iw dev failed".into()));
     }
-    let interface = String::from_utf8_lossy(&interfaces.stdout)
+
+    let interface_names = String::from_utf8_lossy(&interfaces.stdout)
         .lines()
-        .find_map(|line| line.trim().strip_prefix("Interface ").map(str::to_owned));
-    let Some(interface) = interface else {
-        return Ok(None);
+        .filter_map(|line| line.trim().strip_prefix("Interface ").map(str::to_owned))
+        .collect::<Vec<_>>();
+
+    // Check every wireless interface: the first adapter listed by iw dev
+    // is not necessarily the one currently connected.
+    for interface in interface_names {
+        let link = Command::new("iw")
+            .args(["dev", interface.as_str(), "link"])
+            .output()
+            .map_err(operation_error)?;
+        if !link.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&link.stdout);
+        if text.contains("Not connected.") || !text.lines().any(|line| line.trim().starts_with("SSID:")) {
+            continue;
+        }
+
+        let mut ssid = None;
+        let mut frequency_mhz = None;
+        let mut signal_dbm = None;
+        for line in text.lines().map(str::trim) {
+            if let Some(value) = line.strip_prefix("SSID:") {
+                ssid = Some(value.trim().to_owned());
+            } else if let Some(value) = line.strip_prefix("freq:") {
+                frequency_mhz = value.trim().parse::<u32>().ok();
+            } else if let Some(value) = line.strip_prefix("signal:") {
+                signal_dbm = value
+                    .split_whitespace()
+                    .next()
+                    .and_then(|item| item.parse::<i16>().ok());
+            }
+        }
+
+        return Ok(Some(WifiObservation {
+            ssid,
+            frequency_mhz,
+            band: frequency_mhz.map_or(WifiBand::Unknown, band_from_frequency_mhz),
+            channel: frequency_mhz.and_then(channel_from_frequency_mhz),
+            signal_dbm,
+            signal_percent: None,
+            // iw link does not reliably expose negotiated security mode.
+            // Do not guess it or inspect saved credentials to fill this field.
+            security: None,
+            interface_name: Some(interface),
+        }));
+    }
+    Ok(None)
+}
+
+/// Converts a frequency reported by iw link to its IEEE channel number.
+#[cfg(target_os = "linux")]
+fn channel_from_frequency_mhz(frequency_mhz: u32) -> Option<u16> {
+    let channel = match frequency_mhz {
+        2_412..=2_472 if (frequency_mhz - 2_407) % 5 == 0 => (frequency_mhz - 2_407) / 5,
+        2_484 => 14,
+        5_000..=5_895 if frequency_mhz % 5 == 0 => (frequency_mhz - 5_000) / 5,
+        5_935 => 2,
+        5_955..=7_115 if (frequency_mhz - 5_950) % 5 == 0 => (frequency_mhz - 5_950) / 5,
+        _ => return None,
     };
-    let link = Command::new("iw")
-        .args(["dev", interface.as_str(), "link"])
-        .output()
-        .map_err(operation_error)?;
-    if !link.status.success() {
-        return Ok(None);
-    }
-    let text = String::from_utf8_lossy(&link.stdout);
-    if text.contains("Not connected.") {
-        return Ok(None);
-    }
-    let mut ssid = None;
-    let mut frequency = None;
-    let mut signal = None;
-    for line in text.lines().map(str::trim) {
-        if let Some(value) = line.strip_prefix("SSID:") {
-            ssid = Some(value.trim().to_owned());
-        }
-        if let Some(value) = line.strip_prefix("freq:") {
-            frequency = value.trim().parse::<u32>().ok();
-        }
-        if let Some(value) = line.strip_prefix("signal:") {
-            signal = value
-                .split_whitespace()
-                .next()
-                .and_then(|item| item.parse::<i16>().ok());
-        }
-    }
-    let frequency_mhz = frequency;
-    Ok(Some(WifiObservation {
-        ssid,
-        frequency_mhz,
-        band: frequency_mhz.map_or(WifiBand::Unknown, band_from_frequency_mhz),
-        channel: None,
-        signal_dbm: signal,
-        signal_percent: None,
-        security: None,
-        interface_name: Some(interface),
-    }))
+    u16::try_from(channel).ok()
 }
 
 #[cfg(target_os = "windows")]
@@ -489,6 +509,17 @@ mod tests {
             }
         }
     }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn converts_reported_wifi_frequencies_to_channels() {
+        assert_eq!(channel_from_frequency_mhz(2412), Some(1));
+        assert_eq!(channel_from_frequency_mhz(2484), Some(14));
+        assert_eq!(channel_from_frequency_mhz(5180), Some(36));
+        assert_eq!(channel_from_frequency_mhz(5935), Some(2));
+        assert_eq!(channel_from_frequency_mhz(5955), Some(1));
+        assert_eq!(channel_from_frequency_mhz(900), None);
+    }
+
     #[test]
     fn provider_does_not_fabricate_link_state() {
         let interfaces = SystemInterfaceProvider::new().list_interfaces().unwrap();
