@@ -1,5 +1,6 @@
 //! NetVision desktop dashboard.
 use eframe::egui;
+use netvision_identification::vendor_from_mac;
 use netvision_platform::{
     InterfaceProvider, NeighborProvider, SystemInterfaceProvider, SystemNeighborProvider,
     SystemWifiProvider, WifiProvider,
@@ -91,10 +92,14 @@ impl eframe::App for NetVisionApp {
             egui::Grid::new("devices").striped(true).show(ui, |ui| {
                 ui.strong("IP address");
                 ui.strong("MAC address");
+                ui.strong("Vendor hint");
                 ui.end_row();
                 for device in &self.devices {
                     ui.label(device.address.as_str());
                     ui.label(device.mac_address.as_deref().unwrap_or("not reported"));
+                    let vendor = device.mac_address.as_deref().and_then(vendor_from_mac)
+                        .map_or_else(|| "Unknown".to_owned(), |hint| format!("{} ({}%)", hint.label, hint.confidence));
+                    ui.label(vendor);
                     ui.end_row();
                 }
             });
@@ -116,6 +121,10 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "NetVision",
         eframe::NativeOptions::default(),
-        Box::new(|_creation_context| Ok(Box::new(NetVisionApp::default()))),
+        Box::new(|_creation_context| {
+            let mut app = NetVisionApp::default();
+            app.refresh();
+            Ok(Box::new(app))
+        }),
     )
 }
