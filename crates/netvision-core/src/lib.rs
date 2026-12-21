@@ -25,7 +25,18 @@ impl IpAddress {
 
 /// Physical or virtual connection type reported by the operating system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InterfaceConnectionType { Wifi, Ethernet, Loopback, Other, Unknown }
+pub enum InterfaceConnectionType {
+    /// Wireless network interface.
+    Wifi,
+    /// Wired Ethernet network interface.
+    Ethernet,
+    /// Local loopback interface.
+    Loopback,
+    /// Interface using another known or unclassified medium.
+    Other,
+    /// The operating system did not provide enough information to classify it.
+    Unknown,
+}
 
 /// A network interface visible to the local operating system.
 #[derive(Debug, Clone, PartialEq, Eq)]
