@@ -1,39 +1,63 @@
-# Threat model
+# Threat model / Modelo de amenazas
 
-## Assets to protect
+## Español
 
+### Activos que proteger
+- Topología e inventario de la red local.
+- MAC, hostnames, SSID y asignaciones IP.
+- Metadatos del router y del sistema.
+- Base de datos e informes exportados.
+- Integridad del ejecutable y de las actualizaciones.
+
+### Límites de confianza
+- Proceso NetVision ↔ APIs del sistema operativo.
+- NetVision ↔ router local o fuente autorizada de metadatos.
+- NetVision ↔ base SQLite local.
+- NetVision ↔ futuras interfaces de escritorio/Android.
+- NetVision ↔ futura integración PS4.
+
+### Riesgos y mitigaciones
+| Riesgo | Mitigación |
+| --- | --- |
+| Escaneo sin permiso | Alcance explícito y confirmación |
+| Filtración en logs | Anonimización y registros mínimos |
+| Identificación incorrecta | Evidencia, confianza y valores desconocidos |
+| Datos OS/router malformados | Validación y manejo de errores |
+| Exposición de la base de datos | Almacenamiento local, permisos y eliminación |
+| Dependencia o actualización maliciosa | Revisión, versiones bloqueadas y CI |
+| Tráfico excesivo | Diseño pasivo, opción explícita, límites y cancelación |
+| Desviación hacia uso ofensivo | Aplicar NON_GOALS.md en revisiones |
+
+### Requisitos
+No incluir secretos en código, pruebas ni logs. No requerir privilegios sin justificación. No realizar escaneos ocultos ni ampliar el alcance automáticamente. Toda operación de red debe mostrar objetivo, propósito y estado.
+
+## English
+
+### Assets to protect
 - Local network topology and device inventory.
 - MAC addresses, hostnames, SSIDs, and IP assignments.
-- Router and platform metadata.
+- Router and operating-system metadata.
 - Local database and exported reports.
-- Integrity of the NetVision executable and updates.
+- Integrity of the executable and updates.
 
-## Trust boundaries
-
-- NetVision process ↔ operating system APIs.
-- NetVision ↔ local router or network metadata sources.
+### Trust boundaries
+- NetVision process ↔ operating-system APIs.
+- NetVision ↔ local router or authorized metadata source.
 - NetVision ↔ local SQLite database.
-- NetVision ↔ optional future desktop/Android UI.
-- NetVision ↔ optional future PS4 integration.
+- NetVision ↔ future desktop/Android interfaces.
+- NetVision ↔ future PS4 integration.
 
-## Main risks
-
+### Risks and mitigations
 | Risk | Mitigation |
 | --- | --- |
-| User scans a network without permission | Explicit authorization scope and clear confirmation |
-| Inventory leaks through logs | Redaction and minimal logging |
-| Incorrect device identification | Evidence and confidence; preserve unknown values |
-| Malformed OS/router data | Validate inputs and handle errors |
-| Database disclosure | Local storage, restrictive file permissions, deletion controls |
-| Malicious dependency or update | Dependency review, locked versions, CI, signed/reproducible release process where practical |
-| Excessive network traffic | Passive-first design, opt-in probes, rate limits, cancellation |
-| Feature creep into offensive use | Enforce NON_GOALS.md during design and code review |
+| Unauthorized scanning | Explicit scope and confirmation |
+| Log disclosure | Redaction and minimal logging |
+| Incorrect identification | Evidence, confidence, and unknown values |
+| Malformed OS/router data | Validation and error handling |
+| Database exposure | Local storage, permissions, and deletion |
+| Malicious dependency/update | Review, locked versions, and CI |
+| Excessive traffic | Passive-first design, opt-in, limits, and cancellation |
+| Offensive feature creep | Enforce NON_GOALS.md during review |
 
-## Security requirements
-
-- No secrets in source code, tests, or logs.
-- No privileged operation unless essential and clearly explained.
-- No hidden background scanning.
-- No automatic scanning of external/public address ranges.
-- Network operations must expose target, purpose, and status.
-- Errors must fail closed rather than silently broadening scope.
+### Requirements
+Do not put secrets in source, tests, or logs. Do not require unnecessary privileges. Do not perform hidden scans or automatically broaden scope. Every network operation must expose its target, purpose, and status.

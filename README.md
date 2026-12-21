@@ -2,52 +2,63 @@
 
 **Advanced Network Discovery System**
 
-NetVision is a cross-platform network visibility and inventory project written primarily in Rust. It is intended to help users understand devices and wireless networks they own or are explicitly authorized to manage.
+[Español](#español) | [English](#english)
 
-> **Development status: foundation stage.** The repository contains a modular Rust workspace, domain models, documentation, and an informational CLI. Real network collection, Wi-Fi collection, database persistence, desktop/Android interfaces, and PS4 integration are not implemented.
+---
 
-## Project principles
+## Español
 
-- **Authorization first:** operate only on networks and devices you own or have explicit permission to manage.
-- **Defensive purpose:** visibility, inventory, diagnostics, and learning—not intrusion or exploitation.
-- **Passive by default:** prefer information provided by the local operating system, wireless adapter, or authorized router.
-- **No stealth:** operations must be visible, scoped, documented, and cancellable.
-- **Honest results:** distinguish observed facts from inferred vendor/device hints.
-- **Privacy:** collect the minimum required data and keep it local by default.
-- **Cross-platform:** isolate operating-system-specific code behind platform adapters.
+NetVision es un proyecto multiplataforma de visibilidad e inventario de redes, desarrollado principalmente en Rust. Su propósito es ayudar a los usuarios a comprender los dispositivos y las redes inalámbricas que poseen o que están autorizados a administrar.
 
-## Documentation
+**Estado: etapa inicial de desarrollo.** El repositorio contiene la base del workspace Rust, modelos de dominio, contratos modulares y documentación. El escaneo real, la recopilación Wi-Fi, la persistencia, las interfaces gráficas y la integración con PS4 todavía no están implementados.
 
-Start here:
-- [Project scope and principles](docs/PROJECT_SCOPE.md)
-- [Features and planned capabilities](docs/FEATURES.md)
-- [Explicit non-goals: what NetVision will not do](docs/NON_GOALS.md)
-- [Security and authorized use](docs/SECURITY.md)
-- [Privacy and data handling](docs/PRIVACY.md)
-- [Threat model](docs/THREAT_MODEL.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Data model](docs/DATA_MODEL.md)
-- [Platform support](docs/PLATFORM_SUPPORT.md)
-- [Testing strategy](docs/TESTING.md)
-- [PS4 integration boundaries](docs/PS4_INTEGRATION.md)
-- [Roadmap](docs/ROADMAP.md)
-- [FAQ](docs/FAQ.md)
-- [Contributing](CONTRIBUTING.md)
+### Principios
+- Solo redes y dispositivos propios o autorizados.
+- Uso defensivo: visibilidad, inventario y diagnóstico.
+- Recopilación pasiva y de solo lectura por defecto.
+- Sin funciones de intrusión, explotación, robo de credenciales, evasión ni interrupción.
+- Diferenciar datos observados de inferencias.
+- Privacidad local y recopilación mínima.
 
-## Workspace
+### Documentación
+Consulta [PROJECT_SCOPE](docs/PROJECT_SCOPE.md), [FEATURES](docs/FEATURES.md), [NON_GOALS](docs/NON_GOALS.md), [SECURITY](docs/SECURITY.md), [PRIVACY](docs/PRIVACY.md), [THREAT_MODEL](docs/THREAT_MODEL.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [DATA_MODEL](docs/DATA_MODEL.md), [PLATFORM_SUPPORT](docs/PLATFORM_SUPPORT.md), [TESTING](docs/TESTING.md), [PS4_INTEGRATION](docs/PS4_INTEGRATION.md), [ROADMAP](docs/ROADMAP.md) y [FAQ](docs/FAQ.md).
 
-| Component | Responsibility |
-| --- | --- |
-| netvision-core | Shared domain types and validation |
-| netvision-platform | Operating-system integration boundaries |
-| netvision-scanner | Authorized local-network discovery orchestration |
-| netvision-wifi | Wireless observation models |
-| netvision-identification | Evidence-based vendor/device hints |
-| netvision-storage | Persistence boundary; SQLite planned |
-| netvision-cli | Initial command-line entry point |
+### Compilar
+Requiere Rust 1.85 o superior.
 
-## Build
+```bash
+cargo fmt --all -- --check
+cargo test --workspace
+cargo run -p netvision-cli
+```
 
+La CLI actual solo muestra el estado del proyecto. Todavía no escanea redes, enumera redes Wi-Fi cercanas, envía sondas ni controla dispositivos.
+
+La banda y el canal Wi-Fi deben obtenerse del adaptador inalámbrico, del sistema operativo o de una interfaz autorizada del router; no se deducen de un escaneo IP.
+
+### Licencia
+GNU GPL versión 3 únicamente (GPL-3.0-only). Consulta [LICENSE](LICENSE).
+
+---
+
+## English
+
+NetVision is a cross-platform network visibility and inventory project written primarily in Rust. Its purpose is to help users understand devices and wireless networks they own or are explicitly authorized to manage.
+
+**Status: early development.** This repository contains the Rust workspace foundation, domain models, modular contracts, and documentation. Actual network discovery, Wi-Fi collection, persistence, graphical interfaces, and PS4 integration are not implemented yet.
+
+### Principles
+- Owned or explicitly authorized networks and devices only.
+- Defensive use: visibility, inventory, and diagnostics.
+- Passive, read-only collection by default.
+- No intrusion, exploitation, credential theft, evasion, or disruption features.
+- Distinguish observed facts from inferences.
+- Local-first privacy and minimal data collection.
+
+### Documentation
+See [PROJECT_SCOPE](docs/PROJECT_SCOPE.md), [FEATURES](docs/FEATURES.md), [NON_GOALS](docs/NON_GOALS.md), [SECURITY](docs/SECURITY.md), [PRIVACY](docs/PRIVACY.md), [THREAT_MODEL](docs/THREAT_MODEL.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [DATA_MODEL](docs/DATA_MODEL.md), [PLATFORM_SUPPORT](docs/PLATFORM_SUPPORT.md), [TESTING](docs/TESTING.md), [PS4_INTEGRATION](docs/PS4_INTEGRATION.md), [ROADMAP](docs/ROADMAP.md), and [FAQ](docs/FAQ.md).
+
+### Build
 Requires Rust 1.85 or newer.
 
 ```bash
@@ -56,10 +67,9 @@ cargo test --workspace
 cargo run -p netvision-cli
 ```
 
-The CLI currently reports project status only. It does not scan networks, enumerate nearby Wi-Fi networks, send probes, or control devices.
+The current CLI only reports project status. It does not scan networks, enumerate nearby Wi-Fi networks, send probes, or control devices.
 
-Wi-Fi band and channel information must come from the wireless adapter, operating system, or an authorized router interface. It cannot be reliably inferred from an IP scan.
+Wi-Fi band and channel data must come from the wireless adapter, operating system, or an authorized router interface; they cannot be inferred from an IP scan.
 
-## License
-
-NetVision declares GNU GPL version 3 only (GPL-3.0-only). See [LICENSE](LICENSE).
+### License
+GNU GPL version 3 only (GPL-3.0-only). See [LICENSE](LICENSE).
