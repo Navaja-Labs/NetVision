@@ -1,6 +1,6 @@
 //! Read-only operating-system integration for local network metadata.
 use get_if_addrs::get_if_addrs;
-use netvision_core::{DeviceObservation, IpAddress, NetworkInterface};
+use netvision_core::{DeviceObservation, InterfaceConnectionType, IpAddress, NetworkInterface};
 #[cfg(target_os = "linux")]
 use netvision_wifi::band_from_frequency_mhz;
 use netvision_wifi::{WifiBand, WifiObservation};
@@ -37,6 +37,35 @@ pub trait WifiProvider {
     fn current_connection(&self) -> Result<Option<WifiObservation>, PlatformError>;
 }
 
+#[derive(Debug, Clone)]
+struct LinkMetadata { is_up: bool, mac_address: Option<String>, connection_type: InterfaceConnectionType, link_speed_mbps: Option<u32> }
+
+#[cfg(target_os = "linux")]
+fn read_link_metadata() -> BTreeMap<String, LinkMetadata> {
+    let mut result = BTreeMap::new();
+    let Ok(output) = Command::new("ip").args(["-o", "link", "show"]).output() else { return result; };
+    if !output.status.success() { return result; }
+    let wifi = Command::new("iw").arg("dev").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().strip_prefix("Interface ").map(str::to_owned)).collect::<std::collections::BTreeSet<_>>()).unwrap_or_default();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let Some((_, rest)) = line.split_once(": ") else { continue; };
+        let Some((name, detail)) = rest.split_once(": ") else { continue; };
+        let name = name.split('@').next().unwrap_or(name).trim();
+        let fields = detail.split_whitespace().collect::<Vec<_>>();
+        let mac = fields.windows(2).find(|p| p[0] == "link/ether").map(|p| p[1].to_owned());
+        let is_up = fields.iter().any(|v| *v == "UP");
+        let kind = if name == "lo" { InterfaceConnectionType::Loopback } else if wifi.contains(name) { InterfaceConnectionType::Wifi } else if mac.is_some() { InterfaceConnectionType::Ethernet } else { InterfaceConnectionType::Other };
+        let speed = if kind == InterfaceConnectionType::Wifi {
+            Command::new("iw").args(["dev", name, "link"]).output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.trim().strip_prefix("tx bitrate:")).and_then(|v| v.split_whitespace().next()?.parse::<f32>().ok()).map(|v| v.round() as u32))
+        } else if kind == InterfaceConnectionType::Ethernet {
+            Command::new("ethtool").arg(name).output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.trim().strip_prefix("Speed:")).and_then(|v| v.trim().strip_suffix("Mb/s")?.parse::<u32>().ok()))
+        } else { None };
+        result.insert(name.to_owned(), LinkMetadata { is_up, mac_address: mac, connection_type: kind, link_speed_mbps: speed });
+    }
+    result
+}
+#[cfg(not(target_os = "linux"))]
+fn read_link_metadata() -> BTreeMap<String, LinkMetadata> { BTreeMap::new() }
+
 /// Native provider for local interface metadata.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemInterfaceProvider;
@@ -51,6 +80,7 @@ impl InterfaceProvider for SystemInterfaceProvider {
     fn list_interfaces(&self) -> Result<Vec<NetworkInterface>, PlatformError> {
         let system_interfaces = get_if_addrs().map_err(operation_error)?;
         let mut interfaces: BTreeMap<String, NetworkInterface> = BTreeMap::new();
+        let link_metadata = read_link_metadata();
         for interface in system_interfaces {
             let address_text = match interface.addr {
                 get_if_addrs::IfAddr::V4(addr) => addr.ip.to_string(),
@@ -63,7 +93,10 @@ impl InterfaceProvider for SystemInterfaceProvider {
                     .or_insert_with(|| NetworkInterface {
                         name: interface.name,
                         addresses: Vec::new(),
-                        is_up: None,
+                        is_up: link_metadata.get(&interface.name).map(|item| item.is_up),
+                        mac_address: link_metadata.get(&interface.name).and_then(|item| item.mac_address.clone()),
+                        connection_type: link_metadata.get(&interface.name).map_or(InterfaceConnectionType::Unknown, |item| item.connection_type),
+                        link_speed_mbps: link_metadata.get(&interface.name).and_then(|item| item.link_speed_mbps),
                     });
             if !entry.addresses.contains(&address) {
                 entry.addresses.push(address);
