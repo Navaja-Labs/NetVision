@@ -1,41 +1,43 @@
 # Architecture / Arquitectura
 
 ## Español
-NetVision separa la recopilación específica de cada plataforma de la lógica del dominio. El crate core debe ser portable y no realizar llamadas al sistema operativo ni operaciones de red.
+NetVision separa la recopilación específica de cada plataforma de la lógica del dominio. Core permanece portable y no realiza operaciones de red.
 
 ### Módulos
-- **core:** tipos compartidos, validación y errores.
-- **platform:** proveedores de interfaces y metadatos específicos del sistema.
-- **scanner:** coordinación del descubrimiento con alcance autorizado explícito.
-- **wifi:** modelos de observaciones inalámbricas y futuras interfaces de adaptador.
-- **identification:** pistas de fabricante/dispositivo respaldadas por evidencia.
-- **storage:** contrato de persistencia; SQLite se implementará más adelante.
-- **cli:** ejecutable inicial y futura interfaz de diagnóstico.
+- **core:** tipos compartidos y validación.
+- **platform:** interfaces locales, caché de vecinos y estado Wi-Fi mediante herramientas/API del sistema.
+- **scanner:** modelo de alcance autorizado; no realiza sondeos.
+- **wifi:** modelo de metadatos inalámbricos.
+- **identification:** pistas de fabricante respaldadas por evidencia.
+- **storage:** historial SQLite local.
+- **cli:** comandos de diagnóstico, historial y exportación.
+- **desktop:** panel gráfico inicial basado en egui/eframe.
 
 ### Reglas
 1. Core no depende de crates de plataforma.
-2. Las APIs específicas del sistema permanecen en adaptadores de platform.
-3. Los recolectores informan permisos faltantes y capacidades no soportadas.
-4. El descubrimiento requiere un alcance autorizado explícito.
+2. Los adaptadores solo leen metadatos locales y cachés del sistema.
+3. La lectura de vecinos nunca envía paquetes ni sondea equipos.
+4. Los recolectores informan campos ausentes como desconocidos.
 5. Las identificaciones incluyen evidencia y confianza.
-6. Los datos persistidos requieren reglas de retención y eliminación.
+6. El historial permanece local y se exporta solo por petición explícita.
 
 ## English
-NetVision separates platform-specific collection from domain logic. The core crate must remain portable and perform no OS calls or network I/O.
+NetVision separates platform-specific collection from domain logic. Core remains portable and performs no network operations.
 
 ### Modules
-- **core:** shared types, validation, and errors.
-- **platform:** OS-specific interface and metadata providers.
-- **scanner:** discovery orchestration with an explicit authorized scope.
-- **wifi:** wireless observation models and future adapter interfaces.
-- **identification:** evidence-backed vendor/device hints.
-- **storage:** persistence contract; SQLite comes later.
-- **cli:** initial executable and future diagnostic interface.
+- **core:** shared types and validation.
+- **platform:** local interfaces, neighbor cache, and Wi-Fi status through OS APIs/utilities.
+- **scanner:** authorized-scope model; it does not probe hosts.
+- **wifi:** wireless metadata model.
+- **identification:** evidence-backed vendor hints.
+- **storage:** local SQLite history.
+- **cli:** diagnostics, history, and export commands.
+- **desktop:** initial egui/eframe dashboard.
 
 ### Rules
 1. Core must not depend on platform crates.
-2. OS-specific APIs belong in platform adapters.
-3. Collectors clearly report missing permissions and unsupported capabilities.
-4. Discovery requires an explicit authorized scope.
+2. Adapters only read local metadata and OS caches.
+3. Neighbor-cache reading never sends packets or probes devices.
+4. Collectors report missing fields as unknown.
 5. Identifications include evidence and confidence.
-6. Persisted data requires retention and deletion rules.
+6. History remains local and is exported only on explicit request.
