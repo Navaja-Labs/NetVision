@@ -2,7 +2,7 @@
 //!
 //! The database stays on the user's machine. This crate performs no network activity.
 use netvision_core::{DeviceObservation, IpAddress};
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use std::path::Path;
 
 /// SQLite-backed observation history.
@@ -55,8 +55,9 @@ impl SqliteObservationStore {
     }
 
     fn from_connection(connection: Connection) -> Result<Self, StorageError> {
-        connection.execute_batch(
-            "CREATE TABLE IF NOT EXISTS observations (
+        connection
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS observations (
                 id INTEGER PRIMARY KEY,
                 ip_address TEXT NOT NULL,
                 mac_address TEXT,
@@ -67,7 +68,8 @@ impl SqliteObservationStore {
                 ON observations(observed_at_unix, id);
             CREATE INDEX IF NOT EXISTS idx_observations_ip_time
                 ON observations(ip_address, observed_at_unix DESC, id DESC);",
-        ).map_err(backend_error)?;
+            )
+            .map_err(backend_error)?;
         Ok(Self { connection })
     }
 
@@ -80,16 +82,18 @@ impl SqliteObservationStore {
     pub fn save(&mut self, observation: &DeviceObservation) -> Result<(), StorageError> {
         let timestamp = i64::try_from(observation.observed_at_unix)
             .map_err(|_| StorageError::InvalidTimestamp)?;
-        self.connection.execute(
-            "INSERT INTO observations (ip_address, mac_address, hostname, observed_at_unix)
+        self.connection
+            .execute(
+                "INSERT INTO observations (ip_address, mac_address, hostname, observed_at_unix)
              VALUES (?1, ?2, ?3, ?4)",
-            params![
-                observation.address.as_str(),
-                observation.mac_address.as_deref(),
-                observation.hostname.as_deref(),
-                timestamp
-            ],
-        ).map_err(backend_error)?;
+                params![
+                    observation.address.as_str(),
+                    observation.mac_address.as_deref(),
+                    observation.hostname.as_deref(),
+                    timestamp
+                ],
+            )
+            .map_err(backend_error)?;
         Ok(())
     }
 
@@ -99,32 +103,42 @@ impl SqliteObservationStore {
     ///
     /// Returns StorageError::Backend if querying or decoding stored data fails.
     pub fn summary(&self) -> Result<Vec<DeviceHistorySummary>, StorageError> {
-        let mut statement = self.connection.prepare(
-            "SELECT ip_address, MIN(observed_at_unix), MAX(observed_at_unix), COUNT(*),
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT ip_address, MIN(observed_at_unix), MAX(observed_at_unix), COUNT(*),
                 (SELECT latest.mac_address FROM observations AS latest
                  WHERE latest.ip_address = observations.ip_address
                  ORDER BY latest.observed_at_unix DESC, latest.id DESC LIMIT 1)
              FROM observations
              GROUP BY ip_address
              ORDER BY MAX(observed_at_unix) DESC",
-        ).map_err(backend_error)?;
-        let rows = statement.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, Option<String>>(4)?,
-            ))
-        }).map_err(backend_error)?;
+            )
+            .map_err(backend_error)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                ))
+            })
+            .map_err(backend_error)?;
         let mut summaries = Vec::new();
         for row in rows {
-            let (ip, first_seen, last_seen, count, last_mac_address) = row.map_err(backend_error)?;
+            let (ip, first_seen, last_seen, count, last_mac_address) =
+                row.map_err(backend_error)?;
             summaries.push(DeviceHistorySummary {
-                address: IpAddress::parse(ip).map_err(|error| StorageError::Backend(error.to_string()))?,
-                first_seen_unix: u64::try_from(first_seen).map_err(|_| StorageError::Backend("negative first-seen timestamp".into()))?,
-                last_seen_unix: u64::try_from(last_seen).map_err(|_| StorageError::Backend("negative last-seen timestamp".into()))?,
-                observation_count: u64::try_from(count).map_err(|_| StorageError::Backend("negative observation count".into()))?,
+                address: IpAddress::parse(ip)
+                    .map_err(|error| StorageError::Backend(error.to_string()))?,
+                first_seen_unix: u64::try_from(first_seen)
+                    .map_err(|_| StorageError::Backend("negative first-seen timestamp".into()))?,
+                last_seen_unix: u64::try_from(last_seen)
+                    .map_err(|_| StorageError::Backend("negative last-seen timestamp".into()))?,
+                observation_count: u64::try_from(count)
+                    .map_err(|_| StorageError::Backend("negative observation count".into()))?,
                 last_mac_address,
             });
         }
@@ -137,24 +151,29 @@ impl SqliteObservationStore {
     ///
     /// Returns StorageError::Backend if querying or decoding stored data fails.
     pub fn list(&self) -> Result<Vec<DeviceObservation>, StorageError> {
-        let mut statement = self.connection.prepare(
-            "SELECT ip_address, mac_address, hostname, observed_at_unix
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT ip_address, mac_address, hostname, observed_at_unix
              FROM observations ORDER BY observed_at_unix ASC, id ASC",
-        ).map_err(backend_error)?;
-        let rows = statement.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Option<String>>(1)?,
-                row.get::<_, Option<String>>(2)?,
-                row.get::<_, i64>(3)?,
-            ))
-        }).map_err(backend_error)?;
+            )
+            .map_err(backend_error)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(backend_error)?;
 
         let mut observations = Vec::new();
         for row in rows {
             let (ip, mac_address, hostname, timestamp) = row.map_err(backend_error)?;
-            let address = IpAddress::parse(ip)
-                .map_err(|error| StorageError::Backend(error.to_string()))?;
+            let address =
+                IpAddress::parse(ip).map_err(|error| StorageError::Backend(error.to_string()))?;
             let observed_at_unix = u64::try_from(timestamp)
                 .map_err(|_| StorageError::Backend("negative timestamp in database".into()))?;
             observations.push(DeviceObservation {
@@ -205,13 +224,21 @@ mod tests {
             observed_at_unix: 100,
         };
         store.save(&observation).unwrap();
-        store.save(&DeviceObservation { observed_at_unix: 200, ..observation.clone() }).unwrap();
+        store
+            .save(&DeviceObservation {
+                observed_at_unix: 200,
+                ..observation.clone()
+            })
+            .unwrap();
         let summary = store.summary().unwrap();
         assert_eq!(summary.len(), 1);
         assert_eq!(summary[0].first_seen_unix, 100);
         assert_eq!(summary[0].last_seen_unix, 200);
         assert_eq!(summary[0].observation_count, 2);
-        assert_eq!(summary[0].last_mac_address.as_deref(), Some("00:1B:63:AA:BB:CC"));
+        assert_eq!(
+            summary[0].last_mac_address.as_deref(),
+            Some("00:1B:63:AA:BB:CC")
+        );
     }
 
     #[test]
@@ -223,6 +250,9 @@ mod tests {
             hostname: None,
             observed_at_unix: u64::MAX,
         };
-        assert_eq!(store.save(&observation), Err(StorageError::InvalidTimestamp));
+        assert_eq!(
+            store.save(&observation),
+            Err(StorageError::InvalidTimestamp)
+        );
     }
 }
