@@ -76,8 +76,14 @@ mod tests {
 
     #[test]
     fn validates_and_canonicalizes_ip_addresses() {
-        assert_eq!(IpAddress::parse("192.168.1.1").unwrap().as_str(), "192.168.1.1");
-        assert_eq!(IpAddress::parse("2001:0db8:0:0:0:0:0:1").unwrap().as_str(), "2001:db8::1");
+        assert_eq!(
+            IpAddress::parse("192.168.1.1").unwrap().as_str(),
+            "192.168.1.1"
+        );
+        assert_eq!(
+            IpAddress::parse("2001:0db8:0:0:0:0:0:1").unwrap().as_str(),
+            "2001:db8::1"
+        );
         assert!(IpAddress::parse("not-an-ip").is_err());
     }
 
