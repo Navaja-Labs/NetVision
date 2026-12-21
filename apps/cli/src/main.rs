@@ -5,7 +5,7 @@ use netvision_platform::{
     SystemWifiProvider, WifiProvider,
 };
 use netvision_storage::SqliteObservationStore;
-use std::{fs, path::PathBuf, process::{Command, ExitCode}, thread, time::Duration};
+use std::{fs, io::{self, Write}, path::PathBuf, process::{Command, ExitCode}, thread, time::{Duration, Instant}};
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -252,6 +252,8 @@ fn read_route_and_dns() -> Result<Vec<String>, String> {
 
 fn monitor_traffic() -> ExitCode {
     println!("Live interface traffic — press Ctrl+C to stop.");
+    println!("Refreshing this screen in place; rates are measured from local OS counters.");
+
     let mut previous = match read_traffic_counters() {
         Ok(value) => value,
         Err(error) => {
@@ -259,6 +261,10 @@ fn monitor_traffic() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let mut previous_at = Instant::now();
+    let stdout = io::stdout();
+    let mut output = stdout.lock();
+
     loop {
         thread::sleep(Duration::from_secs(1));
         let current = match read_traffic_counters() {
@@ -268,16 +274,60 @@ fn monitor_traffic() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        println!("\n{:<24} {:>14} {:>14}", "INTERFACE", "DOWNLOAD", "UPLOAD");
+        let now = Instant::now();
+        let elapsed = now.duration_since(previous_at).as_secs_f64();
+        if elapsed <= 0.0 {
+            continue;
+        }
+
+        // ANSI clear-screen + cursor-home redraws one fixed table instead of
+        // appending a new table every second. Supported by CachyOS terminals
+        // and modern Windows Terminal/PowerShell.
+        if write!(output, "\x1B[2J\x1B[H").is_err()
+            || writeln!(output, "NetVision — live interface traffic").is_err()
+            || writeln!(output, "Refresh: 1 s (actual interval {:.2} s) | Ctrl+C to stop", elapsed).is_err()
+            || writeln!(output, "Rates are local interface traffic, not an internet speed test.").is_err()
+            || writeln!(output).is_err()
+            || writeln!(output, "{:<16} {:<43} {:<43}", "INTERFACE", "DOWNLOAD (Mbps | KB/s | MB/s)", "UPLOAD (Mbps | KB/s | MB/s)").is_err()
+            || writeln!(output, "{}", "-".repeat(106)).is_err()
+        {
+            eprintln!("Could not update terminal output.");
+            return ExitCode::FAILURE;
+        }
+
         for (name, (rx, tx)) in &current {
-            if let Some((old_rx, old_tx)) = previous.get(name) {
-                let down = rx.saturating_sub(*old_rx) as f64 * 8.0 / 1_000_000.0;
-                let up = tx.saturating_sub(*old_tx) as f64 * 8.0 / 1_000_000.0;
-                println!("{name:<24} {:>10.3} Mbps {:>10.3} Mbps", down, up);
+            let (old_rx, old_tx) = previous.get(name).copied().unwrap_or((*rx, *tx));
+            let down_bytes_per_second = rx.saturating_sub(old_rx) as f64 / elapsed;
+            let up_bytes_per_second = tx.saturating_sub(old_tx) as f64 / elapsed;
+            if writeln!(
+                output,
+                "{name:<16} {:<43} {:<43}",
+                format_traffic_rate(down_bytes_per_second),
+                format_traffic_rate(up_bytes_per_second)
+            ).is_err() {
+                eprintln!("Could not update terminal output.");
+                return ExitCode::FAILURE;
             }
         }
+
+        if output.flush().is_err() {
+            eprintln!("Could not flush terminal output.");
+            return ExitCode::FAILURE;
+        }
         previous = current;
+        previous_at = now;
     }
+}
+
+/// Formats one byte-per-second rate in Mbps, decimal KB/s, and decimal MB/s.
+#[allow(clippy::cast_precision_loss)]
+fn format_traffic_rate(bytes_per_second: f64) -> String {
+    let megabits_per_second = bytes_per_second * 8.0 / 1_000_000.0;
+    let kilobytes_per_second = bytes_per_second / 1_000.0;
+    let megabytes_per_second = bytes_per_second / 1_000_000.0;
+    format!(
+        "{megabits_per_second:>7.3} Mbps | {kilobytes_per_second:>7.2} KB/s | {megabytes_per_second:>7.4} MB/s"
+    )
 }
 
 #[cfg(target_os = "linux")]
