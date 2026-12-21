@@ -8,5 +8,6 @@ repository.workspace = true
 description = "Operating-system integration boundaries for NetVision"
 [dependencies]
 netvision-core = { path = "../netvision-core" }
+get_if_addrs = "0.5.3"
 [lints]
 workspace = true

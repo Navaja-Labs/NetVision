@@ -1,23 +1,19 @@
 # Testing strategy / Estrategia de pruebas
-
 ## Español
-### Comprobaciones
+Ejecuta:
 ```bash
 cargo fmt --all -- --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
-Las pruebas unitarias cubrirán parsing, validación, confianza, alcance y errores sin acceso de red. Las pruebas de integración usarán loopback, fixtures sintéticos y redes aisladas; nunca redes ajenas ni rangos públicos. Las pruebas por plataforma cubrirán permisos, adaptadores no compatibles, gateway ausente y respuestas malformadas.
-
-Las pruebas de seguridad verificarán que no se registren secretos, que el alcance no se amplíe silenciosamente y que las operaciones futuras puedan cancelarse y respeten límites. La CI actual revisa formato, tests y Clippy en Ubuntu; se añadirán otras plataformas cuando haya recolectores.
-
+Las pruebas cubren parsing IP, validación de confianza/alcance, enumeración local y consistencia de direcciones. La prueba del proveedor consulta únicamente interfaces del propio equipo: no escanea hosts, no envía paquetes y no requiere conectividad externa. CI ejecuta formato, tests y Clippy en Linux, Windows y macOS.
+Las futuras pruebas de descubrimiento usarán loopback, fixtures sintéticos y redes aisladas; nunca redes ajenas ni rangos públicos. Ejecuta los comandos en cada sistema objetivo: CI no sustituye la validación con adaptadores reales.
 ## English
-### Checks
+Run:
 ```bash
 cargo fmt --all -- --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
-Unit tests cover parsing, validation, confidence, scope, and errors without network access. Integration tests use loopback, synthetic fixtures, and isolated test networks—not third-party networks or public ranges. Platform tests cover permissions, unsupported adapters, missing gateways, and malformed responses.
-
-Security tests verify that secrets are not logged, scope cannot silently expand, and future operations are cancellable and rate-limited. Current CI checks formatting, tests, and Clippy on Ubuntu; other platforms will be added when collectors exist.
+Tests cover IP parsing, confidence/scope validation, local enumeration, and address consistency. The provider test queries only the machine's own interfaces: it does not scan hosts, send packets, or require external connectivity. CI runs formatting, tests, and Clippy on Linux, Windows, and macOS.
+Future discovery tests will use loopback, synthetic fixtures, and isolated test networks—not third-party networks or public ranges. Run these checks on every target OS; CI does not replace validation with real adapters.
