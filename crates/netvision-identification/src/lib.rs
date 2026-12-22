@@ -62,6 +62,65 @@ pub fn vendor_from_mac(mac: &str) -> Option<IdentificationHint> {
     )
 }
 
+
+/// A broad, explicitly heuristic device category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceCategory {
+    /// General-purpose computer or workstation.
+    Computer,
+    /// Phone or tablet.
+    Mobile,
+    /// Network infrastructure such as a router or access point.
+    NetworkInfrastructure,
+    /// Printer or multifunction device.
+    Printer,
+    /// Game console.
+    Console,
+    /// Smart television or media streaming device.
+    MediaDevice,
+    /// Category cannot be inferred reliably.
+    Unknown,
+}
+
+/// Evidence-backed category hint derived only from a locally reported hostname.
+///
+/// Hostname patterns are weak clues and can be customized by network owners.
+/// The function intentionally returns no category for generic or ambiguous names.
+#[must_use]
+pub fn category_from_hostname(hostname: &str) -> Option<IdentificationHint> {
+    let normalized = hostname.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return None;
+    }
+
+    let (category, label, confidence) = if contains_any(&normalized, &["iphone", "ipad", "android", "pixel", "galaxy"]) {
+        (DeviceCategory::Mobile, "Probable mobile device", 55)
+    } else if contains_any(&normalized, &["printer", "print", "laserjet", "deskjet", "epson", "brother"]) {
+        (DeviceCategory::Printer, "Probable printer", 60)
+    } else if contains_any(&normalized, &["xbox", "playstation", "ps4", "ps5", "nintendo", "switch"]) {
+        (DeviceCategory::Console, "Probable game console", 60)
+    } else if contains_any(&normalized, &["router", "gateway", "access-point", "accesspoint", "unifi", "fritz", "mikrotik"]) {
+        (DeviceCategory::NetworkInfrastructure, "Probable network infrastructure", 55)
+    } else if contains_any(&normalized, &["roku", "chromecast", "appletv", "firetv", "smart-tv", "samsung-tv", "lg-tv"]) {
+        (DeviceCategory::MediaDevice, "Probable media device", 55)
+    } else if contains_any(&normalized, &["desktop", "laptop", "notebook", "workstation", "pc-", "macbook"]) {
+        (DeviceCategory::Computer, "Probable computer", 50)
+    } else {
+        return None;
+    };
+
+    let _ = category;
+    IdentificationHint::new(
+        label,
+        confidence,
+        vec![format!("Hostname pattern matched: {normalized}")],
+    )
+}
+
+fn contains_any(value: &str, patterns: &[&str]) -> bool {
+    patterns.iter().any(|pattern| value.contains(pattern))
+}
+
 /// Creates a low-confidence hint from vendor metadata supplied by another source.
 #[must_use]
 pub fn vendor_hint(vendor: &str) -> Option<IdentificationHint> {
