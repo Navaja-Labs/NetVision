@@ -347,7 +347,7 @@ fn monitor_traffic(args: &[String]) -> ExitCode {
         // and modern Windows Terminal/PowerShell.
         if write!(output, "\x1B[2J\x1B[H").is_err()
             || writeln!(output, "NetVision — live interface traffic").is_err()
-            || writeln!(output, "Refresh: 1 s (actual interval {elapsed:.2} s) | Ctrl+C to stop").is_err()
+            || writeln!(output, "Refresh: {} s (actual interval {elapsed:.2} s) | Ctrl+C to stop", interval.as_secs()).is_err()
             || writeln!(output, "Rates are local interface traffic, not an internet speed test.").is_err()
             || writeln!(output).is_err()
             || writeln!(output, "{:<18} {:<27} {:<27}  SESSION RX / TX", "INTERFACE", "DOWNLOAD RATE", "UPLOAD RATE").is_err()
