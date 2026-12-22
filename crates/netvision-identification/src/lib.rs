@@ -104,23 +104,22 @@ pub fn category_from_hostname(hostname: &str) -> Option<DeviceCategoryHint> {
         return None;
     }
 
-    let (category, label, confidence) = if contains_any(&normalized, &["iphone", "ipad", "android", "pixel", "galaxy"]) {
-        (DeviceCategory::Mobile, "Probable mobile device", 55)
+    let (category, confidence) = if contains_any(&normalized, &["iphone", "ipad", "android", "pixel", "galaxy"]) {
+        (DeviceCategory::Mobile, 55)
     } else if contains_any(&normalized, &["printer", "print", "laserjet", "deskjet", "epson", "brother"]) {
-        (DeviceCategory::Printer, "Probable printer", 60)
+        (DeviceCategory::Printer, 60)
     } else if contains_any(&normalized, &["xbox", "playstation", "ps4", "ps5", "nintendo", "switch"]) {
-        (DeviceCategory::Console, "Probable game console", 60)
+        (DeviceCategory::Console, 60)
     } else if contains_any(&normalized, &["router", "gateway", "access-point", "accesspoint", "unifi", "fritz", "mikrotik"]) {
-        (DeviceCategory::NetworkInfrastructure, "Probable network infrastructure", 55)
+        (DeviceCategory::NetworkInfrastructure, 55)
     } else if contains_any(&normalized, &["roku", "chromecast", "appletv", "firetv", "smart-tv", "samsung-tv", "lg-tv"]) {
-        (DeviceCategory::MediaDevice, "Probable media device", 55)
+        (DeviceCategory::MediaDevice, 55)
     } else if contains_any(&normalized, &["desktop", "laptop", "notebook", "workstation", "pc-", "macbook"]) {
-        (DeviceCategory::Computer, "Probable computer", 50)
+        (DeviceCategory::Computer, 50)
     } else {
         return None;
     };
 
-    let _ = label;
     Some(DeviceCategoryHint {
         category,
         confidence,
