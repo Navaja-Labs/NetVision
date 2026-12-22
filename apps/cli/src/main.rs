@@ -1,5 +1,5 @@
 //! `NetVision` command-line entry point.
-use netvision_identification::vendor_from_mac;
+use netvision_identification::{mac_address_kind, vendor_from_mac, MacAddressKind};
 use netvision_platform::{
     InterfaceProvider, NeighborProvider, SystemInterfaceProvider, SystemNeighborProvider,
     SystemWifiProvider, WifiProvider,
@@ -100,11 +100,26 @@ fn list_devices() -> ExitCode {
                     device.address.as_str(),
                     device.mac_address.as_deref().unwrap_or("not reported")
                 );
-                if let Some(hint) = device.mac_address.as_deref().and_then(vendor_from_mac) {
-                    println!(
-                        "  Vendor hint: {} ({}% confidence)",
-                        hint.label, hint.confidence
-                    );
+                if let Some(mac) = device.mac_address.as_deref() {
+                    match mac_address_kind(mac) {
+                        Some(MacAddressKind::GloballyAdministered) => {
+                            if let Some(hint) = vendor_from_mac(mac) {
+                                println!("  Vendor hint: {} ({}% confidence)", hint.label, hint.confidence);
+                                for evidence in hint.evidence {
+                                    println!("    Evidence: {evidence}");
+                                }
+                            } else {
+                                println!("  MAC class: globally administered; no match in the small bundled OUI list");
+                            }
+                        }
+                        Some(MacAddressKind::LocallyAdministered) => {
+                            println!("  MAC class: locally administered (may be privacy-randomized); vendor lookup skipped");
+                        }
+                        Some(MacAddressKind::Multicast) => {
+                            println!("  MAC class: multicast/group address; not treated as an individual device vendor");
+                        }
+                        None => println!("  MAC class: unrecognized format"),
+                    }
                 }
             }
             match open_store().and_then(|mut store| {
@@ -335,7 +350,7 @@ fn monitor_traffic(args: &[String]) -> ExitCode {
             || writeln!(output, "Refresh: 1 s (actual interval {elapsed:.2} s) | Ctrl+C to stop").is_err()
             || writeln!(output, "Rates are local interface traffic, not an internet speed test.").is_err()
             || writeln!(output).is_err()
-            || writeln!(output, "{:<16} {:<43} {:<43}", "INTERFACE", "DOWNLOAD (Mbps | KB/s | MB/s)", "UPLOAD (Mbps | KB/s | MB/s)").is_err()
+            || writeln!(output, "{:<18} {:<27} {:<27}  SESSION RX / TX", "INTERFACE", "DOWNLOAD RATE", "UPLOAD RATE").is_err()
             || writeln!(output, "{}", "-".repeat(106)).is_err()
         {
             eprintln!("Could not update terminal output.");
