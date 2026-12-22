@@ -402,6 +402,7 @@ fn monitor_traffic(args: &[String]) -> ExitCode {
 }
 
 /// Formats a byte count using decimal network units.
+#[allow(clippy::cast_precision_loss)]
 fn format_bytes(bytes: u64) -> String {
     const KB: f64 = 1_000.0;
     const MB: f64 = 1_000_000.0;
