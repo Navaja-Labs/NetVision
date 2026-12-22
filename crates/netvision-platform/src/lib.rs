@@ -529,6 +529,17 @@ mod tests {
             }
         }
     }
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn parses_windows_link_speeds_without_guessing_units() {
+        assert_eq!(parse_windows_link_speed("1 Gbps"), Some(1_000));
+        assert_eq!(parse_windows_link_speed("780 Mbps"), Some(780));
+        assert_eq!(parse_windows_link_speed("100 Kbps"), Some(0));
+        assert_eq!(parse_windows_link_speed("Unknown"), None);
+        assert_eq!(parse_windows_link_speed("NaN Mbps"), None);
+        assert_eq!(parse_windows_link_speed("-1 Mbps"), None);
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn converts_reported_wifi_frequencies_to_channels() {

@@ -1,5 +1,5 @@
 //! `NetVision` command-line entry point.
-use netvision_identification::vendor_from_mac;
+use netvision_identification::{mac_address_kind, vendor_from_mac, MacAddressKind};
 use netvision_platform::{
     InterfaceProvider, NeighborProvider, SystemInterfaceProvider, SystemNeighborProvider,
     SystemWifiProvider, WifiProvider,
@@ -14,7 +14,7 @@ fn main() -> ExitCode {
         Some("devices") if args.next().is_none() => list_devices(),
         Some("wifi") if args.next().is_none() => show_wifi(),
         Some("status") if args.next().is_none() => show_status(),
-        Some("monitor") if args.next().is_none() => monitor_traffic(),
+        Some("monitor") => { let monitor_args = args.collect::<Vec<_>>(); monitor_traffic(&monitor_args) },
         Some("history") if args.next().is_none() => show_history(),
         Some("export") => {
             let export_args = args.collect::<Vec<_>>();
@@ -40,7 +40,8 @@ fn print_help() {
     println!("  netvision devices          Read the OS neighbor cache (no probes)");
     println!("  netvision wifi             Show current Wi-Fi connection metadata");
     println!("  netvision status           Show connection, gateway and DNS details");
-    println!("  netvision monitor          Live local interface traffic (Ctrl+C to stop)");
+    println!("  netvision monitor [--interval SECONDS] [--interface NAME]");
+    println!("                              Live local traffic (Ctrl+C to stop)");
     println!("  netvision history          Show locally stored observations");
     println!("  netvision export --format csv|json [--output FILE]");
     println!("  netvision --help           Show this help\n");
@@ -99,11 +100,26 @@ fn list_devices() -> ExitCode {
                     device.address.as_str(),
                     device.mac_address.as_deref().unwrap_or("not reported")
                 );
-                if let Some(hint) = device.mac_address.as_deref().and_then(vendor_from_mac) {
-                    println!(
-                        "  Vendor hint: {} ({}% confidence)",
-                        hint.label, hint.confidence
-                    );
+                if let Some(mac) = device.mac_address.as_deref() {
+                    match mac_address_kind(mac) {
+                        Some(MacAddressKind::GloballyAdministered) => {
+                            if let Some(hint) = vendor_from_mac(mac) {
+                                println!("  Vendor hint: {} ({}% confidence)", hint.label, hint.confidence);
+                                for evidence in hint.evidence {
+                                    println!("    Evidence: {evidence}");
+                                }
+                            } else {
+                                println!("  MAC class: globally administered; no match in the small bundled OUI list");
+                            }
+                        }
+                        Some(MacAddressKind::LocallyAdministered) => {
+                            println!("  MAC class: locally administered (may be privacy-randomized); vendor lookup skipped");
+                        }
+                        Some(MacAddressKind::Multicast) => {
+                            println!("  MAC class: multicast/group address; not treated as an individual device vendor");
+                        }
+                        None => println!("  MAC class: unrecognized format"),
+                    }
                 }
             }
             match open_store().and_then(|mut store| {
@@ -256,9 +272,42 @@ fn read_route_and_dns() -> Result<Vec<String>, String> {
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn monitor_traffic() -> ExitCode {
-    println!("Live interface traffic — press Ctrl+C to stop.");
-    println!("Refreshing this screen in place; rates are measured from local OS counters.");
+fn monitor_traffic(args: &[String]) -> ExitCode {
+    let mut interval = Duration::from_secs(1);
+    let mut selected_interface: Option<&str> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--interval" if index + 1 < args.len() => {
+                let Ok(seconds) = args[index + 1].parse::<u64>() else {
+                    eprintln!("--interval must be an integer from 1 to 60.");
+                    return ExitCode::from(2);
+                };
+                if !(1..=60).contains(&seconds) {
+                    eprintln!("--interval must be between 1 and 60 seconds.");
+                    return ExitCode::from(2);
+                }
+                interval = Duration::from_secs(seconds);
+                index += 2;
+            }
+            "--interface" if index + 1 < args.len() && !args[index + 1].starts_with("--") => {
+                selected_interface = Some(&args[index + 1]);
+                index += 2;
+            }
+            other => {
+                eprintln!("Unknown or incomplete monitor argument: {other}");
+                eprintln!("Usage: netvision monitor [--interval 1..60] [--interface NAME]");
+                return ExitCode::from(2);
+            }
+        }
+    }
+
+    println!("NetVision — live interface traffic");
+    println!("Press Ctrl+C to stop | interval: {} s", interval.as_secs());
+    println!("Rates are local interface traffic, not an internet speed test.");
+    if let Some(name) = selected_interface {
+        println!("Filtering interface: {name}");
+    }
 
     let mut previous = match read_traffic_counters() {
         Ok(value) => value,
@@ -267,12 +316,19 @@ fn monitor_traffic() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Some(name) = selected_interface {
+        if !previous.contains_key(name) {
+            eprintln!("Interface '{name}' was not found in the OS traffic counters.");
+            return ExitCode::from(2);
+        }
+    }
     let mut previous_at = Instant::now();
+    let mut session_totals: std::collections::BTreeMap<String, (u64, u64)> = std::collections::BTreeMap::new();
     let stdout = io::stdout();
     let mut output = stdout.lock();
 
     loop {
-        thread::sleep(Duration::from_secs(1));
+        thread::sleep(interval);
         let current = match read_traffic_counters() {
             Ok(value) => value,
             Err(error) => {
@@ -291,29 +347,49 @@ fn monitor_traffic() -> ExitCode {
         // and modern Windows Terminal/PowerShell.
         if write!(output, "\x1B[2J\x1B[H").is_err()
             || writeln!(output, "NetVision — live interface traffic").is_err()
-            || writeln!(output, "Refresh: 1 s (actual interval {elapsed:.2} s) | Ctrl+C to stop").is_err()
+            || writeln!(output, "Refresh: {} s (actual interval {elapsed:.2} s) | Ctrl+C to stop", interval.as_secs()).is_err()
             || writeln!(output, "Rates are local interface traffic, not an internet speed test.").is_err()
             || writeln!(output).is_err()
-            || writeln!(output, "{:<16} {:<43} {:<43}", "INTERFACE", "DOWNLOAD (Mbps | KB/s | MB/s)", "UPLOAD (Mbps | KB/s | MB/s)").is_err()
+            || writeln!(output, "{:<18} {:<27} {:<27}  SESSION RX / TX", "INTERFACE", "DOWNLOAD RATE", "UPLOAD RATE").is_err()
             || writeln!(output, "{}", "-".repeat(106)).is_err()
         {
             eprintln!("Could not update terminal output.");
             return ExitCode::FAILURE;
         }
 
+        let mut total_rx_rate = 0.0;
+        let mut total_tx_rate = 0.0;
         for (name, (rx, tx)) in &current {
+            if selected_interface.is_some_and(|selected| selected != name) {
+                continue;
+            }
             let (old_rx, old_tx) = previous.get(name).copied().unwrap_or((*rx, *tx));
-            let down_bytes_per_second = rx.saturating_sub(old_rx) as f64 / elapsed;
-            let up_bytes_per_second = tx.saturating_sub(old_tx) as f64 / elapsed;
+            let received = rx.saturating_sub(old_rx);
+            let sent = tx.saturating_sub(old_tx);
+            let down_bytes_per_second = received as f64 / elapsed;
+            let up_bytes_per_second = sent as f64 / elapsed;
+            total_rx_rate += down_bytes_per_second;
+            total_tx_rate += up_bytes_per_second;
+            let totals = session_totals.entry(name.clone()).or_default();
+            totals.0 = totals.0.saturating_add(received);
+            totals.1 = totals.1.saturating_add(sent);
             if writeln!(
                 output,
-                "{name:<16} {:<43} {:<43}",
+                "{name:<18} {:<27} {:<27}  RX total: {:>10}  TX total: {:>10}",
                 format_traffic_rate(down_bytes_per_second),
-                format_traffic_rate(up_bytes_per_second)
+                format_traffic_rate(up_bytes_per_second),
+                format_bytes(totals.0),
+                format_bytes(totals.1),
             ).is_err() {
                 eprintln!("Could not update terminal output.");
                 return ExitCode::FAILURE;
             }
+        }
+        if writeln!(output, "{}", "-".repeat(110)).is_err()
+            || writeln!(output, "{:<18} {:<27} {:<27}", "TOTAL", format_traffic_rate(total_rx_rate), format_traffic_rate(total_tx_rate)).is_err()
+        {
+            eprintln!("Could not update terminal output.");
+            return ExitCode::FAILURE;
         }
 
         if output.flush().is_err() {
@@ -325,7 +401,25 @@ fn monitor_traffic() -> ExitCode {
     }
 }
 
-/// Formats one byte-per-second rate in Mbps, decimal KB/s, and decimal MB/s.
+/// Formats a byte count using decimal network units.
+#[allow(clippy::cast_precision_loss)]
+fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1_000.0;
+    const MB: f64 = 1_000_000.0;
+    const GB: f64 = 1_000_000_000.0;
+    let value = bytes as f64;
+    if value >= GB {
+        format!("{:.2} GB", value / GB)
+    } else if value >= MB {
+        format!("{:.2} MB", value / MB)
+    } else if value >= KB {
+        format!("{:.2} KB", value / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+/// Formats one byte-per-second rate in Mbps, decimal KB/s, and MB/s.
 fn format_traffic_rate(bytes_per_second: f64) -> String {
     let megabits_per_second = bytes_per_second * 8.0 / 1_000_000.0;
     let kilobytes_per_second = bytes_per_second / 1_000.0;
@@ -547,9 +641,16 @@ mod tests {
         assert_eq!(json_string("a\nb"), "\"a\\nb\"");
     }
     #[test]
+    fn byte_formatter_uses_decimal_units() {
+        assert_eq!(format_bytes(999), "999 B");
+        assert_eq!(format_bytes(1_500), "1.50 KB");
+        assert_eq!(format_bytes(2_500_000), "2.50 MB");
+        assert_eq!(format_bytes(3_000_000_000), "3.00 GB");
+    }
+    #[test]
     fn help_documents_all_main_commands() {
         let help = include_str!("main.rs");
-        for command in ["interfaces", "devices", "wifi", "history", "export"] {
+        for command in ["interfaces", "devices", "wifi", "status", "monitor", "history", "export"] {
             assert!(help.contains(command));
         }
     }

@@ -3,6 +3,31 @@
 //! Vendor prefixes are hints only. They cannot identify an exact device model or owner.
 use netvision_core::IdentificationHint;
 
+/// Address class derived from the two standard MAC address flag bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacAddressKind {
+    /// Globally administered unicast address; its OUI may identify an assignee.
+    GloballyAdministered,
+    /// Locally administered address, commonly used by privacy randomization.
+    LocallyAdministered,
+    /// Multicast/group address, not an individual adapter identifier.
+    Multicast,
+}
+
+/// Classifies a syntactically valid MAC address without guessing device identity.
+#[must_use]
+pub fn mac_address_kind(mac: &str) -> Option<MacAddressKind> {
+    let normalized = normalize_mac(mac)?;
+    let first_octet = u8::from_str_radix(&normalized[..2], 16).ok()?;
+    Some(if first_octet & 0b0000_0001 != 0 {
+        MacAddressKind::Multicast
+    } else if first_octet & 0b0000_0010 != 0 {
+        MacAddressKind::LocallyAdministered
+    } else {
+        MacAddressKind::GloballyAdministered
+    })
+}
+
 /// Returns a low-confidence vendor hint for a syntactically valid, globally administered MAC.
 ///
 /// This small built-in prefix list is illustrative, not a complete IEEE registry.
@@ -11,8 +36,7 @@ use netvision_core::IdentificationHint;
 #[must_use]
 pub fn vendor_from_mac(mac: &str) -> Option<IdentificationHint> {
     let normalized = normalize_mac(mac)?;
-    let first_octet = u8::from_str_radix(&normalized[..2], 16).ok()?;
-    if first_octet & 0b0000_0011 != 0 {
+    if mac_address_kind(mac)? != MacAddressKind::GloballyAdministered {
         return None;
     }
 
@@ -32,6 +56,7 @@ pub fn vendor_from_mac(mac: &str) -> Option<IdentificationHint> {
         35,
         vec![
             format!("MAC OUI prefix: {prefix}"),
+            "Globally administered unicast MAC address".to_owned(),
             "Small built-in reference list; verify against a current IEEE registry".to_owned(),
         ],
     )
@@ -112,6 +137,14 @@ mod tests {
         assert!(vendor_from_mac("001A2B000001").is_some());
         assert!(vendor_from_mac("001A.2B00.0001").is_some());
         assert!(vendor_from_mac("00-1A-2B-00-00-01").is_some());
+    }
+
+    #[test]
+    fn classifies_local_global_and_multicast_addresses() {
+        assert_eq!(mac_address_kind("00:1b:63:aa:bb:cc"), Some(MacAddressKind::GloballyAdministered));
+        assert_eq!(mac_address_kind("02:00:00:00:00:01"), Some(MacAddressKind::LocallyAdministered));
+        assert_eq!(mac_address_kind("01:00:5e:00:00:01"), Some(MacAddressKind::Multicast));
+        assert_eq!(mac_address_kind("not-a-mac"), None);
     }
 
     #[test]
