@@ -1,5 +1,5 @@
 //! `NetVision` command-line entry point.
-use netvision_identification::{mac_address_kind, vendor_from_mac, MacAddressKind};
+use netvision_identification::{category_from_hostname, mac_address_kind, vendor_from_mac, MacAddressKind};
 use netvision_platform::{
     InterfaceProvider, NeighborProvider, SystemInterfaceProvider, SystemNeighborProvider,
     SystemWifiProvider, WifiProvider,
@@ -100,6 +100,15 @@ fn list_devices() -> ExitCode {
                     device.address.as_str(),
                     device.mac_address.as_deref().unwrap_or("not reported")
                 );
+                if let Some(hostname) = device.hostname.as_deref() {
+                    println!("  Hostname: {hostname}");
+                    if let Some(category) = category_from_hostname(hostname) {
+                        println!("  Probable category: {:?} ({}% confidence)", category.category, category.confidence);
+                        for evidence in category.evidence {
+                            println!("    Evidence: {evidence}");
+                        }
+                    }
+                }
                 if let Some(mac) = device.mac_address.as_deref() {
                     match mac_address_kind(mac) {
                         Some(MacAddressKind::GloballyAdministered) => {
