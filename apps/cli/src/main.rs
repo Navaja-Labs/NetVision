@@ -271,66 +271,159 @@ fn read_route_and_dns() -> Result<Vec<String>, String> {
     Err("Only Windows and Linux are supported".into())
 }
 
-#[allow(clippy::cast_precision_loss)]
-fn monitor_traffic(args: &[String]) -> ExitCode {
+type TrafficCounters = std::collections::BTreeMap<String, (u64, u64)>;
+
+fn parse_monitor_args(args: &[String]) -> Result<(Duration, Option<String>), String> {
     let mut interval = Duration::from_secs(1);
-    let mut selected_interface: Option<&str> = None;
+    let mut selected_interface = None;
     let mut index = 0;
+
     while index < args.len() {
         match args[index].as_str() {
             "--interval" if index + 1 < args.len() => {
-                let Ok(seconds) = args[index + 1].parse::<u64>() else {
-                    eprintln!("--interval must be an integer from 1 to 60.");
-                    return ExitCode::from(2);
-                };
+                let seconds = args[index + 1]
+                    .parse::<u64>()
+                    .map_err(|_| "--interval must be an integer from 1 to 60.".to_owned())?;
                 if !(1..=60).contains(&seconds) {
-                    eprintln!("--interval must be between 1 and 60 seconds.");
-                    return ExitCode::from(2);
+                    return Err("--interval must be between 1 and 60 seconds.".to_owned());
                 }
                 interval = Duration::from_secs(seconds);
                 index += 2;
             }
-            "--interface" if index + 1 < args.len() && !args[index + 1].starts_with("--") => {
-                selected_interface = Some(&args[index + 1]);
+            "--interface"
+                if index + 1 < args.len() && !args[index + 1].starts_with("--") =>
+            {
+                selected_interface = Some(args[index + 1].clone());
                 index += 2;
             }
             other => {
-                eprintln!("Unknown or incomplete monitor argument: {other}");
-                eprintln!("Usage: netvision monitor [--interval 1..60] [--interface NAME]");
-                return ExitCode::from(2);
+                return Err(format!(
+                    "Unknown or incomplete monitor argument: {other}\n                     Usage: netvision monitor [--interval 1..60] [--interface NAME]"
+                ));
             }
         }
     }
 
+    Ok((interval, selected_interface))
+}
+
+fn write_monitor_header<W: Write>(
+    output: &mut W,
+    interval: Duration,
+    elapsed: f64,
+) -> io::Result<()> {
+    write!(output, "\x1B[2J\x1B[H")?;
+    writeln!(output, "NetVision — live interface traffic")?;
+    writeln!(
+        output,
+        "Refresh: {} s (actual interval {elapsed:.2} s) | Ctrl+C to stop",
+        interval.as_secs()
+    )?;
+    writeln!(
+        output,
+        "Rates are local interface traffic, not an internet speed test."
+    )?;
+    writeln!(output)?;
+    writeln!(
+        output,
+        "{:<18} {:<27} {:<27} SESSION RX / TX",
+        "INTERFACE", "DOWNLOAD RATE", "UPLOAD RATE"
+    )?;
+    writeln!(output, "{}", "-".repeat(106))
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn write_monitor_rows<W: Write>(
+    output: &mut W,
+    current: &TrafficCounters,
+    previous: &TrafficCounters,
+    elapsed: f64,
+    selected_interface: Option<&str>,
+    session_totals: &mut TrafficCounters,
+) -> io::Result<()> {
+    let mut total_download_rate = 0.0;
+    let mut total_upload_rate = 0.0;
+
+    for (name, (received_total, sent_total)) in current {
+        if selected_interface.is_some_and(|selected| selected != name) {
+            continue;
+        }
+
+        let (old_received, old_sent) = previous
+            .get(name)
+            .copied()
+            .unwrap_or((*received_total, *sent_total));
+        let received = received_total.saturating_sub(old_received);
+        let sent = sent_total.saturating_sub(old_sent);
+        let download_bytes_per_second = received as f64 / elapsed;
+        let upload_bytes_per_second = sent as f64 / elapsed;
+
+        total_download_rate += download_bytes_per_second;
+        total_upload_rate += upload_bytes_per_second;
+
+        let totals = session_totals.entry(name.clone()).or_default();
+        totals.0 = totals.0.saturating_add(received);
+        totals.1 = totals.1.saturating_add(sent);
+
+        writeln!(
+            output,
+            "{name:<18} {:<27} {:<27} RX total: {:>10} TX total: {:>10}",
+            format_traffic_rate(download_bytes_per_second),
+            format_traffic_rate(upload_bytes_per_second),
+            format_bytes(totals.0),
+            format_bytes(totals.1),
+        )?;
+    }
+
+    writeln!(output, "{}", "-".repeat(110))?;
+    writeln!(
+        output,
+        "{:<18} {:<27} {:<27}",
+        "TOTAL",
+        format_traffic_rate(total_download_rate),
+        format_traffic_rate(total_upload_rate)
+    )
+}
+
+fn monitor_traffic(args: &[String]) -> ExitCode {
+    let (interval, selected_interface) = match parse_monitor_args(args) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(2);
+        }
+    };
+
     println!("NetVision — live interface traffic");
     println!("Press Ctrl+C to stop | interval: {} s", interval.as_secs());
     println!("Rates are local interface traffic, not an internet speed test.");
-    if let Some(name) = selected_interface {
+    if let Some(name) = selected_interface.as_deref() {
         println!("Filtering interface: {name}");
     }
 
     let mut previous = match read_traffic_counters() {
-        Ok(value) => value,
+        Ok(counters) => counters,
         Err(error) => {
             eprintln!("Could not read interface counters: {error}");
             return ExitCode::FAILURE;
         }
     };
-    if let Some(name) = selected_interface {
+    if let Some(name) = selected_interface.as_deref() {
         if !previous.contains_key(name) {
             eprintln!("Interface '{name}' was not found in the OS traffic counters.");
             return ExitCode::from(2);
         }
     }
+
     let mut previous_at = Instant::now();
-    let mut session_totals: std::collections::BTreeMap<String, (u64, u64)> = std::collections::BTreeMap::new();
+    let mut session_totals = TrafficCounters::new();
     let stdout = io::stdout();
     let mut output = stdout.lock();
 
     loop {
         thread::sleep(interval);
         let current = match read_traffic_counters() {
-            Ok(value) => value,
+            Ok(counters) => counters,
             Err(error) => {
                 eprintln!("Could not read interface counters: {error}");
                 return ExitCode::FAILURE;
@@ -342,60 +435,26 @@ fn monitor_traffic(args: &[String]) -> ExitCode {
             continue;
         }
 
-        // ANSI clear-screen + cursor-home redraws one fixed table instead of
-        // appending a new table every second. Supported by CachyOS terminals
-        // and modern Windows Terminal/PowerShell.
-        if write!(output, "\x1B[2J\x1B[H").is_err()
-            || writeln!(output, "NetVision — live interface traffic").is_err()
-            || writeln!(output, "Refresh: {} s (actual interval {elapsed:.2} s) | Ctrl+C to stop", interval.as_secs()).is_err()
-            || writeln!(output, "Rates are local interface traffic, not an internet speed test.").is_err()
-            || writeln!(output).is_err()
-            || writeln!(output, "{:<18} {:<27} {:<27}  SESSION RX / TX", "INTERFACE", "DOWNLOAD RATE", "UPLOAD RATE").is_err()
-            || writeln!(output, "{}", "-".repeat(106)).is_err()
+        // Redraw one fixed table instead of appending output every interval.
+        if write_monitor_header(&mut output, interval, elapsed).is_err()
+            || write_monitor_rows(
+                &mut output,
+                &current,
+                &previous,
+                elapsed,
+                selected_interface.as_deref(),
+                &mut session_totals,
+            )
+            .is_err()
         {
             eprintln!("Could not update terminal output.");
             return ExitCode::FAILURE;
         }
-
-        let mut total_rx_rate = 0.0;
-        let mut total_tx_rate = 0.0;
-        for (name, (rx, tx)) in &current {
-            if selected_interface.is_some_and(|selected| selected != name) {
-                continue;
-            }
-            let (old_rx, old_tx) = previous.get(name).copied().unwrap_or((*rx, *tx));
-            let received = rx.saturating_sub(old_rx);
-            let sent = tx.saturating_sub(old_tx);
-            let down_bytes_per_second = received as f64 / elapsed;
-            let up_bytes_per_second = sent as f64 / elapsed;
-            total_rx_rate += down_bytes_per_second;
-            total_tx_rate += up_bytes_per_second;
-            let totals = session_totals.entry(name.clone()).or_default();
-            totals.0 = totals.0.saturating_add(received);
-            totals.1 = totals.1.saturating_add(sent);
-            if writeln!(
-                output,
-                "{name:<18} {:<27} {:<27}  RX total: {:>10}  TX total: {:>10}",
-                format_traffic_rate(down_bytes_per_second),
-                format_traffic_rate(up_bytes_per_second),
-                format_bytes(totals.0),
-                format_bytes(totals.1),
-            ).is_err() {
-                eprintln!("Could not update terminal output.");
-                return ExitCode::FAILURE;
-            }
-        }
-        if writeln!(output, "{}", "-".repeat(110)).is_err()
-            || writeln!(output, "{:<18} {:<27} {:<27}", "TOTAL", format_traffic_rate(total_rx_rate), format_traffic_rate(total_tx_rate)).is_err()
-        {
-            eprintln!("Could not update terminal output.");
-            return ExitCode::FAILURE;
-        }
-
         if output.flush().is_err() {
             eprintln!("Could not flush terminal output.");
             return ExitCode::FAILURE;
         }
+
         previous = current;
         previous_at = now;
     }
