@@ -82,12 +82,23 @@ pub enum DeviceCategory {
     Unknown,
 }
 
+/// A category guess and the evidence used to produce it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceCategoryHint {
+    /// Broad category; never an exact device model.
+    pub category: DeviceCategory,
+    /// Confidence from 0 to 100.
+    pub confidence: u8,
+    /// Locally reported evidence supporting the hint.
+    pub evidence: Vec<String>,
+}
+
 /// Evidence-backed category hint derived only from a locally reported hostname.
 ///
 /// Hostname patterns are weak clues and can be customized by network owners.
 /// The function intentionally returns no category for generic or ambiguous names.
 #[must_use]
-pub fn category_from_hostname(hostname: &str) -> Option<IdentificationHint> {
+pub fn category_from_hostname(hostname: &str) -> Option<DeviceCategoryHint> {
     let normalized = hostname.trim().to_ascii_lowercase();
     if normalized.is_empty() {
         return None;
@@ -109,12 +120,12 @@ pub fn category_from_hostname(hostname: &str) -> Option<IdentificationHint> {
         return None;
     };
 
-    let _ = category;
-    IdentificationHint::new(
-        label,
+    let _ = label;
+    Some(DeviceCategoryHint {
+        category,
         confidence,
-        vec![format!("Hostname pattern matched: {normalized}")],
-    )
+        evidence: vec![format!("Hostname pattern matched: {normalized}")],
+    })
 }
 
 fn contains_any(value: &str, patterns: &[&str]) -> bool {
